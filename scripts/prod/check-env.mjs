@@ -76,6 +76,14 @@ if (env.R2_ENDPOINT) {
   console.log("✗ R2_ENDPOINT: es solo para MinIO local; en producción tiene que no estar");
 }
 
+// Admins del catálogo (fase 4 rutinas): opcional; si está, tiene que ser una lista de emails separados por coma.
+if (!env.ADMIN_EMAILS) console.log("· ADMIN_EMAILS: sin configurar (opcional: sin ella nadie entra a /admin/ejercicios)");
+else if (env.ADMIN_EMAILS.split(",").map((e) => e.trim()).filter(Boolean).every((e) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e))) console.log("✓ ADMIN_EMAILS");
+else {
+  failed++;
+  console.log("✗ ADMIN_EMAILS: tiene que ser una lista de emails separados por coma");
+}
+
 if (failed > 0) {
   console.log(`\n${failed} problema(s). Corregí ${FILE} y volvé a correr.`);
   process.exit(1);

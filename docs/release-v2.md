@@ -66,6 +66,7 @@ Hace falta acceso al proyecto de Vercel de el-bravo-prod (si es de la cuenta de 
    - `EMAIL_*`: dejar las que ya estén si funcionan, o cargar las del archivo.
    - `BLOB_READ_WRITE_TOKEN` (Vercel Blob de la versión anterior) ya no se usa: se puede borrar.
    - `OPENAI_API_KEY` (marcarla **Sensitive**) y, si se usa, `OPENAI_MODEL`. Son opcionales: sin ellas no aparece "Leer con IA". Las variables nuevas se toman en el **próximo** deploy.
+   - `ADMIN_EMAILS` (opcional): emails separados por coma de quienes curan el catálogo de ejercicios en `/admin/ejercicios` (los demás ven 404). Hay que cargarla en Vercel Production; sin ella nadie entra. La curaduría con IA necesita además `OPENAI_API_KEY`; sin ella se puede promover, marcar sinónimos e ignorar a mano.
    - **Fluid Compute** activado en Settings → Functions (ya está activado en el proyecto; la importación con IA espera hasta 85 s y `/routines/import` tiene `maxDuration = 120`; Hobby con Fluid Compute permite hasta 300 s). Si alguna vez se desactiva, en Hobby el límite pasa a 60 s: bajar `maxDuration` a 60 y el timeout de la IA a 50 s (ver el plan de la fase 3b, Task 1).
 3. **Settings → Functions → Function Region**: `Washington, D.C., USA (iad1)` (la misma zona que la base).
 
@@ -95,3 +96,6 @@ Hace falta acceso al proyecto de Vercel de el-bravo-prod (si es de la cuenta de 
 
 - Textos de los 78 ejercicios escritos por IA, sin revisar: `npx tsx scripts/exercises/validate.ts --pending`.
 - Riesgos aceptados de seguridad: ver [`security-review.md`](security-review.md) (rate limit en memoria, sin CSP, logout sin revocar el JWT).
+- Ejercicios promovidos por la curaduría: viven solo en la base (no en `prisma/seed/data/exercises.json`) y sus textos quedan «en revisión». Los sinónimos que agrega se guardan con `locale = "curated"` y el seed no los borra.
+- Entrenamientos en curso guardados en un navegador que referencian un ejercicio fusionado por la curaduría: al guardar muestran «ya no existe» y hay que volver a elegir el ejercicio.
+- Si el recálculo de insignias/temporadas falla después de una fusión, solo queda registrado en el log (la fusión ya se aplicó).
