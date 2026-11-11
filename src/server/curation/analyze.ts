@@ -6,12 +6,14 @@ import "server-only";
  * Esta parte es pura (prompt, JSON Schema, validación); no llama a la red ni a la DB.
  */
 import { z } from "zod";
+import { Prisma } from "@prisma/client";
+import { prisma } from "@/src/lib/db";
 import { normalize } from "@/src/features/exercises/search";
 import { EQUIPMENT } from "@/src/features/exercises/types";
-import { AiError, LOGGED_AI_CODES, type JsonSchema } from "@/src/server/ai/openai";
+import { AiError, LOGGED_AI_CODES, type AiClient, type JsonSchema } from "@/src/server/ai/openai";
 import { cleanMuscles } from "@/src/server/ai/routine-import";
 import { catalogExerciseDataSchema, type CatalogExerciseData } from "@/src/schemas/curation";
-import type { CurationExercise, CurationGroup } from "./groups";
+import { loadCurationGroups, visibleGroups, type CurationExercise, type CurationGroup } from "./groups";
 
 export type CurationSuggestion =
   | { decision: "promote"; data: CatalogExerciseData }
@@ -182,4 +184,98 @@ export function parseCurationResponse(content: string, ctx: { muscleSlugs: strin
   });
   if (!data.success) throw new CurationAiError(`La IA mandó datos inválidos: ${data.error.issues[0]?.message ?? "revisalos"}.`);
   return { decision: "promote", data: data.data };
+}
+
+/** Lo que guarda `ExerciseCurationSuggestion.payload` (se revalida al leer: el JSON puede ser viejo). */
+const storedSuggestionSchema = z.discriminatedUnion("decision", [
+  z.object({ decision: z.literal("promote"), data: catalogExerciseDataSchema }),
+  z.object({ decision: z.literal("alias_of"), target: z.object({ id: z.string(), name: z.string() }) }),
+  z.object({ decision: z.literal("skip"), reason: z.string() }),
+]);
+
+export type CurationContext = {
+  catalog: { id: string; name: string; nameEn: string | null }[];
+  muscles: { id: string; slug: string; name: string; groupKey: string }[];
+};
+
+/** Catálogo oficial (orden fijo) y músculos: para el prompt, la validación y los selectores de la pantalla. */
+export async function loadCurationContext(): Promise<CurationContext> {
+  const [catalog, muscles] = await Promise.all([
+    prisma.exercise.findMany({ where: { createdByUserId: null }, select: { id: true, name: true, nameEn: true }, orderBy: [{ name: "asc" }, { id: "asc" }] }),
+    prisma.muscle.findMany({ select: { id: true, slug: true, name: true, groupKey: true }, orderBy: [{ name: "asc" }, { slug: "asc" }] }),
+  ]);
+  return { catalog, muscles };
+}
+
+/** Pide (o reusa, si el grupo no cambió) la sugerencia de la IA para un grupo y la guarda. */
+export async function analyzeGroup(
+  group: CurationGroup,
+  ai: AiClient,
+  ctx?: CurationContext
+): Promise<{ suggestion: CurationSuggestion; cached: boolean }> {
+  const existing = await prisma.exerciseCurationSuggestion.findUnique({ where: { groupKey: group.key } });
+  if (existing && existing.groupHash === group.hash) {
+    const stored = storedSuggestionSchema.safeParse(existing.payload);
+    if (stored.success) return { suggestion: stored.data, cached: true };
+  }
+  const c = ctx ?? (await loadCurationContext());
+  const muscleSlugs = c.muscles.map((m) => m.slug);
+  if (muscleSlugs.length === 0) throw new CurationAiError("No hay músculos cargados en la base: no se puede analizar.");
+  const text = await ai.generateJson({
+    system: CURATION_SYSTEM,
+    user: buildCurationPrompt(group, c.catalog, c.muscles),
+    schemaName: "exercise_curation",
+    schema: curationJsonSchema(muscleSlugs),
+    maxOutputTokens: 1200,
+  });
+  const suggestion = parseCurationResponse(text, { muscleSlugs, catalog: c.catalog });
+  const payload = suggestion as unknown as Prisma.InputJsonValue;
+  await prisma.exerciseCurationSuggestion.upsert({
+    where: { groupKey: group.key },
+    create: { groupKey: group.key, groupHash: group.hash, decision: suggestion.decision, payload },
+    update: { groupHash: group.hash, decision: suggestion.decision, payload },
+  });
+  return { suggestion, cached: false };
+}
+
+export type SuggestionView = { suggestion: CurationSuggestion; stale: boolean; updatedAt: string };
+
+/** Sugerencias guardadas de los grupos dados; `stale` si el grupo cambió desde que se analizó. */
+export async function loadSuggestions(groups: Pick<CurationGroup, "key" | "hash">[]): Promise<Record<string, SuggestionView>> {
+  if (groups.length === 0) return {};
+  const hashByKey = new Map(groups.map((g) => [g.key, g.hash]));
+  const rows = await prisma.exerciseCurationSuggestion.findMany({ where: { groupKey: { in: [...hashByKey.keys()] } } });
+  const out: Record<string, SuggestionView> = {};
+  for (const r of rows) {
+    const s = storedSuggestionSchema.safeParse(r.payload);
+    if (s.success) out[r.groupKey] = { suggestion: s.data, stale: r.groupHash !== hashByKey.get(r.groupKey), updatedAt: r.updatedAt.toISOString() };
+  }
+  return out;
+}
+
+export type TopAnalysis = { analyzed: number; cached: number; failed: { key: string; error: string }[] };
+
+const CONCURRENCY = 4;
+
+/** "Analizar los 20 más usados": de a 4 en paralelo; los que ya tienen sugerencia vigente no gastan. */
+export async function analyzeTopGroups(ai: AiClient, limit = 20): Promise<TopAnalysis> {
+  const groups = visibleGroups(await loadCurationGroups()).slice(0, limit);
+  const out: TopAnalysis = { analyzed: 0, cached: 0, failed: [] };
+  if (groups.length === 0) return out;
+  const ctx = await loadCurationContext();
+  for (let i = 0; i < groups.length; i += CONCURRENCY) {
+    const chunk = groups.slice(i, i + CONCURRENCY);
+    const results = await Promise.allSettled(chunk.map((g) => analyzeGroup(g, ai, ctx)));
+    results.forEach((r, j) => {
+      if (r.status === "fulfilled") {
+        if (r.value.cached) out.cached++;
+        else out.analyzed++;
+        return;
+      }
+      const msg = curationErrorMessage(r.reason); // loguea (una vez) los errores de IA que importan
+      if (msg === null) console.error("[curation] analyze", r.reason);
+      out.failed.push({ key: chunk[j].key, error: msg ?? "Error inesperado" });
+    });
+  }
+  return out;
 }
