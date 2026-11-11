@@ -6,7 +6,11 @@ import { loadCurationGroups, toGroupView, visibleGroups } from "@/src/server/cur
 import { loadCurationContext, loadSuggestions } from "@/src/server/curation/analyze";
 import { CurationScreen } from "@/src/features/curation/CurationScreen";
 
-export const metadata: Metadata = { title: "Curaduría de ejercicios", robots: { index: false, follow: false } };
+/** El título va después del chequeo de admin: a quien no lo es no se le filtra el nombre de la pantalla. */
+export async function generateMetadata(): Promise<Metadata> {
+  await requireAdminPage();
+  return { title: "Curaduría de ejercicios", robots: { index: false, follow: false } };
+}
 /** "Analizar los 20 más usados" llama a la IA varias veces (las Server Actions usan el límite de la página). */
 export const maxDuration = 300;
 
