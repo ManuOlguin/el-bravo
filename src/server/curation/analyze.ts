@@ -9,7 +9,7 @@ import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/src/lib/db";
 import { normalize } from "@/src/features/exercises/search";
-import { EQUIPMENT } from "@/src/features/exercises/types";
+import { EQUIPMENT, type MeasureType } from "@/src/features/exercises/types";
 import { AiError, LOGGED_AI_CODES, type AiClient, type JsonSchema } from "@/src/server/ai/openai";
 import { cleanMuscles } from "@/src/server/ai/routine-import";
 import { catalogExerciseDataSchema, type CatalogExerciseData } from "@/src/schemas/curation";
@@ -194,14 +194,14 @@ const storedSuggestionSchema = z.discriminatedUnion("decision", [
 ]);
 
 export type CurationContext = {
-  catalog: { id: string; name: string; nameEn: string | null }[];
+  catalog: { id: string; name: string; nameEn: string | null; measureType: MeasureType }[];
   muscles: { id: string; slug: string; name: string; groupKey: string }[];
 };
 
 /** Catálogo oficial (orden fijo) y músculos: para el prompt, la validación y los selectores de la pantalla. */
 export async function loadCurationContext(): Promise<CurationContext> {
   const [catalog, muscles] = await Promise.all([
-    prisma.exercise.findMany({ where: { createdByUserId: null }, select: { id: true, name: true, nameEn: true }, orderBy: [{ name: "asc" }, { id: "asc" }] }),
+    prisma.exercise.findMany({ where: { createdByUserId: null }, select: { id: true, name: true, nameEn: true, measureType: true }, orderBy: [{ name: "asc" }, { id: "asc" }] }),
     prisma.muscle.findMany({ select: { id: true, slug: true, name: true, groupKey: true }, orderBy: [{ name: "asc" }, { slug: "asc" }] }),
   ]);
   return { catalog, muscles };

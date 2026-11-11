@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
-import { PageHeader } from "@/src/components/ui";
+import { LinkButton, PageHeader } from "@/src/components/ui";
 import { requirePageUser } from "@/src/server/auth/dal";
+import { isAdmin } from "@/src/server/auth/admin";
 import { SettingsMenu } from "@/src/features/account/SettingsMenu";
 import { ThemePicker } from "@/src/features/account/ThemePicker";
 
@@ -14,6 +15,11 @@ export default async function SettingsPage() {
       <div className="space-y-6">
         <ThemePicker />
         <SettingsMenu />
+        {isAdmin(user) && (
+          <LinkButton href="/admin/ejercicios" variant="secondary" fullWidth>
+            Curaduría del catálogo
+          </LinkButton>
+        )}
       </div>
     </div>
   );
