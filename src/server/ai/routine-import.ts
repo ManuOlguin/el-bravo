@@ -236,7 +236,7 @@ function toSets(groups: AiSetGroup[]): ParsedSet[] {
  * (exerciseId, muscleId) al guardar); los de más peso primero; porcentajes enteros que suman 100 en pasos de 5
  * (mayor resto), con al menos un paso por músculo que se queda.
  */
-function cleanMuscles(raw: { muscleSlug: string; percentage: number }[], valid: ReadonlySet<string>): NewExerciseDraft["muscles"] {
+export function cleanMuscles(raw: { muscleSlug: string; percentage: number }[], valid: ReadonlySet<string>): NewExerciseDraft["muscles"] {
   const bySlug = new Map<string, number>();
   for (const m of raw) {
     const slug = m.muscleSlug.trim().toLowerCase();

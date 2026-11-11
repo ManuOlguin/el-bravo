@@ -26,6 +26,9 @@ export type AiErrorCode =
   | "truncated"
   | "invalid_output";
 
+/** Los códigos que el dueño tiene que ver en los logs de Vercel (key, saldo, pedido mal armado, caída). */
+export const LOGGED_AI_CODES: ReadonlySet<AiErrorCode> = new Set(["auth", "quota_exceeded", "bad_request", "unavailable"]);
+
 export class AiError extends Error {
   readonly code: AiErrorCode;
   /** Status HTTP de OpenAI, si hubo respuesta. */

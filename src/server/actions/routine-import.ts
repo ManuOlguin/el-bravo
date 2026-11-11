@@ -10,7 +10,7 @@ import { z } from "zod";
 import { prisma } from "@/src/lib/db";
 import { rateLimit } from "@/src/server/account/rate-limit";
 import { readImportAttachments } from "@/src/server/ai/attachments";
-import { AiError, getAiClient, type AiClient, type AiErrorCode } from "@/src/server/ai/openai";
+import { AiError, getAiClient, LOGGED_AI_CODES, type AiClient, type AiErrorCode } from "@/src/server/ai/openai";
 import { AI_IMPORT_MAX_CHARS, AiImportError, importRoutineFromFilesWithAi, importRoutineWithAi, type ImportMuscle } from "@/src/server/ai/routine-import";
 import { requireUser } from "@/src/server/auth/dal";
 import { visibleTo } from "@/src/server/exercises/catalog";
@@ -57,8 +57,6 @@ const FILE_MESSAGES: ImportMessages = {
   notUnderstood: FILES_NOT_UNDERSTOOD,
   noExercises: "No encontramos ejercicios en los archivos. ¿Son de una rutina?",
 };
-/** Los que tiene que ver el dueño en los logs de Vercel (key, saldo, pedido mal armado, caída). Nunca el texto ni los archivos. */
-const LOGGED: ReadonlySet<AiErrorCode> = new Set(["auth", "quota_exceeded", "bad_request", "unavailable"]);
 
 const textSchema = z
   .string({ error: "Pegá la rutina" })
@@ -93,7 +91,7 @@ async function runAiImport(userId: string, messages: ImportMessages, call: AiCal
     return ok(await call({ catalogNames, muscles, client }));
   } catch (e) {
     if (e instanceof AiError) {
-      if (LOGGED.has(e.code)) console.error("[ai-import]", e.code, e.status ?? "-", e.message);
+      if (LOGGED_AI_CODES.has(e.code)) console.error("[ai-import]", e.code, e.status ?? "-", e.message);
       return fail(messages.ai[e.code]);
     }
     if (e instanceof AiImportError) return fail(e.code === "no_exercises" ? messages.noExercises : messages.notUnderstood);
