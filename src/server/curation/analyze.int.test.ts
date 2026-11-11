@@ -5,7 +5,8 @@ vi.mock("server-only", () => ({}));
 
 import { AiError, type AiClient, type AiJsonRequest } from "@/src/server/ai/openai";
 import { loadCurationGroups } from "./groups";
-import { analyzeGroup, analyzeTopGroups, CurationAiError, loadSuggestions } from "./analyze";
+import { Prisma } from "@prisma/client";
+import { analyzeGroup, analyzeTopGroups, CurationAiError, loadSuggestions, saveSuggestion } from "./analyze";
 import { ALIAS_INVENTED, PROMOTE_OK } from "./__fixtures__/ai-responses";
 
 /** Cliente falso: devuelve el JSON como texto, igual que el real (`generateJson`). */
@@ -105,5 +106,30 @@ describe("analyzeGroup", () => {
     expect(r).toMatchObject({ analyzed: 0, cached: 0, failed: [{ error: expect.stringContaining("auth") }] });
     expect(err).toHaveBeenCalledTimes(1);
     err.mockRestore();
+  });
+});
+
+describe("saveSuggestion", () => {
+  beforeEach(resetDb);
+
+  it("si otro análisis insertó la fila en el medio (P2002), actualiza y queda una sola con el último payload", async () => {
+    const group = { key: "remo hammer", hash: "h2" };
+    const model = prisma.exerciseCurationSuggestion;
+    const spy = vi.spyOn(model, "upsert").mockImplementationOnce((async () => {
+      // El otro análisis gana la carrera de inserción; el upsert emulado choca con la unicidad.
+      await model.create({ data: { groupKey: group.key, groupHash: "h1", decision: "skip", payload: { decision: "skip", reason: "viejo" } } });
+      throw new Prisma.PrismaClientKnownRequestError("Unique constraint failed", { code: "P2002", clientVersion: "test" });
+    }) as never);
+    await saveSuggestion(group, { decision: "skip", reason: "nuevo" });
+    spy.mockRestore();
+    const rows = await model.findMany();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ groupHash: "h2", payload: { decision: "skip", reason: "nuevo" } });
+  });
+
+  it("otros errores se propagan", async () => {
+    const spy = vi.spyOn(prisma.exerciseCurationSuggestion, "upsert").mockRejectedValueOnce(new Error("boom") as never);
+    await expect(saveSuggestion({ key: "x", hash: "h" }, { decision: "skip", reason: "r" })).rejects.toThrow("boom");
+    spy.mockRestore();
   });
 });

@@ -207,6 +207,21 @@ export async function loadCurationContext(): Promise<CurationContext> {
   return { catalog, muscles };
 }
 
+/**
+ * Guarda la sugerencia del grupo. En MySQL/TiDB Prisma emula `upsert` con buscar-e-insertar: dos primeros
+ * análisis simultáneos del mismo grupo pueden chocar (P2002); en ese caso gana el último y se actualiza.
+ */
+export async function saveSuggestion(group: Pick<CurationGroup, "key" | "hash">, suggestion: CurationSuggestion): Promise<void> {
+  const payload = suggestion as unknown as Prisma.InputJsonValue;
+  const data = { groupHash: group.hash, decision: suggestion.decision, payload };
+  try {
+    await prisma.exerciseCurationSuggestion.upsert({ where: { groupKey: group.key }, create: { groupKey: group.key, ...data }, update: data });
+  } catch (e) {
+    if (!(e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002")) throw e;
+    await prisma.exerciseCurationSuggestion.update({ where: { groupKey: group.key }, data });
+  }
+}
+
 /** Pide (o reusa, si el grupo no cambió) la sugerencia de la IA para un grupo y la guarda. */
 export async function analyzeGroup(
   group: CurationGroup,
@@ -229,12 +244,7 @@ export async function analyzeGroup(
     maxOutputTokens: 1200,
   });
   const suggestion = parseCurationResponse(text, { muscleSlugs, catalog: c.catalog });
-  const payload = suggestion as unknown as Prisma.InputJsonValue;
-  await prisma.exerciseCurationSuggestion.upsert({
-    where: { groupKey: group.key },
-    create: { groupKey: group.key, groupHash: group.hash, decision: suggestion.decision, payload },
-    update: { groupHash: group.hash, decision: suggestion.decision, payload },
-  });
+  await saveSuggestion(group, suggestion);
   return { suggestion, cached: false };
 }
 
