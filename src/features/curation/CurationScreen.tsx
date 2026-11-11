@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Button, Card, EmptyState, toastResult } from "@/src/components/ui";
 import { analyzeTopGroupsAction } from "@/src/server/actions/curation";
 import { GroupCard } from "./GroupCard";
@@ -21,12 +21,15 @@ export function CurationScreen({
 }) {
   // Una sola acción a la vez en toda la pantalla: evita llamadas dobles a la IA (cuestan) y aplicaciones cruzadas.
   const [busy, setBusy] = useState(false);
+  const inFlight = useRef(false); // el estado `busy` es asíncrono: el ref frena clics dobles en el mismo tick
   const run = async <T,>(fn: () => Promise<T>): Promise<T | undefined> => {
-    if (busy) return undefined;
+    if (inFlight.current) return undefined;
+    inFlight.current = true;
     setBusy(true);
     try {
       return await fn();
     } finally {
+      inFlight.current = false;
       setBusy(false);
     }
   };
