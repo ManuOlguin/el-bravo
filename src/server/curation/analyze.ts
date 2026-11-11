@@ -48,6 +48,7 @@ Elegí UNA decisión:
 - "alias_of": el grupo es un ejercicio que YA está en el catálogo con otro nombre (mismo movimiento, mismo implemento y mismo músculo principal). En "aliasOf" poné el nombre EXACTO como figura en el catálogo.
 - "promote": es un ejercicio real y útil que no está en el catálogo. Completá "promote": nombre canónico en español (como se dice en un gimnasio argentino, con mayúscula inicial), nombre en inglés, equipamiento, si se mide por repeticiones ("reps") o por tiempo ("duration"), si usa peso, músculos con porcentaje (solo de la lista de slugs, sumando 100), una descripción de una oración y de 3 a 5 pasos cortos en segunda persona (vos); el último empieza con "Evitá:".
 - "skip": no es un ejercicio (texto suelto, nombre de rutina, demasiado ambiguo). Explicá el motivo en "skipReason" en una oración.
+Los nombres cotidianos de gimnasio en español (rioplatense o no), aunque sean informales, son ejercicios válidos: "cruces en polea" = cable crossover, "vuelos laterales" = lateral raises. Usá skip SOLO si el grupo no es un ejercicio (un error de tipeo de nada, un nombre de rutina, una broma) o si no se puede identificar en absoluto. Si dudás entre promote y alias_of, elegí alias_of solo cuando sea exactamente el mismo movimiento que un ejercicio del catálogo.
 Los campos que no correspondan a tu decisión van en null.`;
 
 type PromptMember = Pick<CurationExercise, "name" | "nameEn" | "equipment" | "measureType" | "tracksWeight" | "muscles">;
