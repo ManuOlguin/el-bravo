@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupExercises, visibleGroups, type CurationExercise } from "./groups";
+import { groupExercises, toGroupView, visibleGroups, type CurationExercise } from "./groups";
 
 const ex = (id: string, name: string, o: Partial<CurationExercise> = {}): CurationExercise => ({
   id, name, nameEn: null, createdByUserId: `u-${id}`, creatorName: null, source: "user",
@@ -84,5 +84,14 @@ describe("visibleGroups", () => {
 
   it("sin ignorados el grupo está pendiente", () => {
     expect(visibleGroups(groupExercises([ex("a", "Remo Hammer")])).map((g) => g.status)).toEqual(["pending"]);
+  });
+});
+
+describe("toGroupView", () => {
+  it("cambia ids de uso por conteos y tolera curationIgnoredUsers null", () => {
+    const [g] = groupExercises([ex("a", "Remo Hammer", { routineIds: ["r1", "r2"], activityIds: ["w1"] })]);
+    const v = toGroupView(g);
+    expect(v.members[0]).toMatchObject({ id: "a", routines: 2, workouts: 1, curationIgnoredUsers: null });
+    expect(v.members[0]).not.toHaveProperty("routineIds");
   });
 });
