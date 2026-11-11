@@ -109,37 +109,30 @@ describe("analyzeGroup", () => {
   });
 });
 
-// El delegate de Prisma es un Proxy: `mockRestore()` borra el método en vez de devolverlo y contamina a los demás archivos.
-function restoreUpsert(model: typeof prisma.exerciseCurationSuggestion, original: typeof model.upsert) {
-  Object.defineProperty(model, "upsert", { value: original, configurable: true, writable: true });
-}
-
 describe("saveSuggestion", () => {
   beforeEach(resetDb);
 
+  const p2002 = () => new Prisma.PrismaClientKnownRequestError("Unique constraint failed", { code: "P2002", clientVersion: "test" });
+  const fakeDb = (upsert: () => Promise<unknown>) =>
+    ({ exerciseCurationSuggestion: { upsert, update: (args: never) => prisma.exerciseCurationSuggestion.update(args) } }) as unknown as Parameters<typeof saveSuggestion>[2];
+
   it("si otro análisis insertó la fila en el medio (P2002), actualiza y queda una sola con el último payload", async () => {
     const group = { key: "remo hammer", hash: "h2" };
-    const model = prisma.exerciseCurationSuggestion;
-    const original = model.upsert;
-    const spy = vi.spyOn(model, "upsert").mockImplementationOnce((async () => {
+    const db = fakeDb(async () => {
       // El otro análisis gana la carrera de inserción; el upsert emulado choca con la unicidad.
-      await model.create({ data: { groupKey: group.key, groupHash: "h1", decision: "skip", payload: { decision: "skip", reason: "viejo" } } });
-      throw new Prisma.PrismaClientKnownRequestError("Unique constraint failed", { code: "P2002", clientVersion: "test" });
-    }) as never);
-    await saveSuggestion(group, { decision: "skip", reason: "nuevo" });
-    spy.mockRestore();
-    restoreUpsert(model, original);
-    const rows = await model.findMany();
+      await prisma.exerciseCurationSuggestion.create({ data: { groupKey: group.key, groupHash: "h1", decision: "skip", payload: { decision: "skip", reason: "viejo" } } });
+      throw p2002();
+    });
+    await saveSuggestion(group, { decision: "skip", reason: "nuevo" }, db);
+    const rows = await prisma.exerciseCurationSuggestion.findMany();
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ groupHash: "h2", payload: { decision: "skip", reason: "nuevo" } });
   });
 
   it("otros errores se propagan", async () => {
-    const model = prisma.exerciseCurationSuggestion;
-    const original = model.upsert;
-    const spy = vi.spyOn(model, "upsert").mockRejectedValueOnce(new Error("boom") as never);
-    await expect(saveSuggestion({ key: "x", hash: "h" }, { decision: "skip", reason: "r" })).rejects.toThrow("boom");
-    spy.mockRestore();
-    restoreUpsert(model, original);
+    const db = fakeDb(async () => {
+      throw new Error("boom");
+    });
+    await expect(saveSuggestion({ key: "x", hash: "h" }, { decision: "skip", reason: "r" }, db)).rejects.toThrow("boom");
   });
 });
