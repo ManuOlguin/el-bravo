@@ -66,7 +66,7 @@ Hace falta acceso al proyecto de Vercel de el-bravo-prod (si es de la cuenta de 
    - `EMAIL_*`: dejar las que ya estén si funcionan, o cargar las del archivo.
    - `BLOB_READ_WRITE_TOKEN` (Vercel Blob de la versión anterior) ya no se usa: se puede borrar.
    - `OPENAI_API_KEY` (marcarla **Sensitive**) y, si se usa, `OPENAI_MODEL`. Son opcionales: sin ellas no aparece "Leer con IA". Las variables nuevas se toman en el **próximo** deploy.
-   - `ADMIN_EMAILS` (opcional): emails separados por coma de quienes curan el catálogo de ejercicios en `/admin/ejercicios` (los demás ven 404). Hay que cargarla en Vercel Production; sin ella nadie entra. La curaduría con IA necesita además `OPENAI_API_KEY`; sin ella se puede promover, marcar sinónimos e ignorar a mano.
+   - `ADMIN_EMAILS` (opcional): emails separados por coma de quienes curan el catálogo de ejercicios en `/admin/ejercicios` (los demás ven 404). Hay que cargarla en Vercel Production; sin ella nadie entra. **Cada email de la lista tiene que ser YA una cuenta registrada de El Bravo**: el registro no verifica el email, así que quien se registre primero con un email listado pasa a ser admin. La curaduría con IA necesita además `OPENAI_API_KEY`; sin ella se puede promover, marcar sinónimos e ignorar a mano.
    - **Fluid Compute** activado en Settings → Functions (ya está activado en el proyecto; la importación con IA espera hasta 85 s y `/routines/import` tiene `maxDuration = 120`; Hobby con Fluid Compute permite hasta 300 s). Si alguna vez se desactiva, en Hobby el límite pasa a 60 s: bajar `maxDuration` a 60 y el timeout de la IA a 50 s (ver el plan de la fase 3b, Task 1).
 3. **Settings → Functions → Function Region**: `Washington, D.C., USA (iad1)` (la misma zona que la base).
 
@@ -91,6 +91,7 @@ Hace falta acceso al proyecto de Vercel de el-bravo-prod (si es de la cuenta de 
 - **Falla una migración:** la base está vacía; se puede borrar y recrear (`DROP DATABASE elbravo; CREATE DATABASE elbravo;`) y volver a correr el paso 5. Si TiDB rechaza alguna migración vieja, el plan B es unificarlas en una sola migración base (`W3-release.md`, Task 4).
 - **Fotos no suben:** casi siempre es CORS del bucket (falta la URL de la app) o `R2_PUBLIC_BASE_URL` mal escrita.
 - **La IA falla o gasta de más:** borrar `OPENAI_API_KEY` en Vercel y redeployar: "Leer con IA" y adjuntar fotos/PDF desaparecen (Word/Excel/texto siguen andando sin IA) y el resto sigue igual. Los errores de OpenAI (key, saldo, caída) quedan en los logs de Vercel como `[ai-import]` (sin el texto del usuario).
+- **Después de la primera promoción/sinónimo de la curaduría** existen filas `Notification.type = 'exercise_promoted'`: volver a un build anterior a la fase 4 rompe la lectura de notificaciones de esas personas. Mejor avanzar (roll forward), o correr `DELETE FROM Notification WHERE type = 'exercise_promoted'` antes de volver atrás.
 
 ## Pendientes conocidos
 

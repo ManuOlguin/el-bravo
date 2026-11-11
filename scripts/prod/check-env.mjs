@@ -78,7 +78,7 @@ if (env.R2_ENDPOINT) {
 
 // Admins del catálogo (fase 4 rutinas): opcional; si está, tiene que ser una lista de emails separados por coma.
 if (!env.ADMIN_EMAILS) console.log("· ADMIN_EMAILS: sin configurar (opcional: sin ella nadie entra a /admin/ejercicios)");
-else if (env.ADMIN_EMAILS.split(",").map((e) => e.trim()).filter(Boolean).every((e) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e))) console.log("✓ ADMIN_EMAILS");
+else if (env.ADMIN_EMAILS.split(",").map((e) => e.trim()).filter(Boolean).every((e) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e))) console.log("✓ ADMIN_EMAILS (recordatorio: cada email tiene que ser YA una cuenta registrada de El Bravo; el registro no verifica el email y quien se registre primero con uno listado queda como admin. Este script no puede consultar la base)");
 else {
   failed++;
   console.log("✗ ADMIN_EMAILS: tiene que ser una lista de emails separados por coma");
