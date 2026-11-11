@@ -96,6 +96,18 @@ enum NotificationType {
   weekly_digest // registro técnico de envío del resumen semanal; no se muestra en el feed
   friend_workout
   reaction_received
+  exercise_promoted // tu ejercicio propio pasó al catálogo (promovido o sinónimo de uno oficial)
+}
+
+enum ExerciseCurationStatus {
+  pending
+  ignored
+}
+
+enum ExerciseCurationDecision {
+  promote
+  alias_of
+  skip
 }
 
 ////////////////////
@@ -371,18 +383,20 @@ model SeasonStanding {
 ////////////////////
 
 model Exercise {
-  id              String              @id @default(cuid())
-  slug            String              @unique @db.VarChar(80)
-  name            String              @db.VarChar(100)
-  nameEn          String?             @db.VarChar(100)
-  description     String?             @db.Text
-  instructions    Json? // string[] de pasos (es-AR)
-  mediaUrl        String?             @db.VarChar(2048)
-  equipment       Equipment           @default(other)
-  measureType     ExerciseMeasureType @default(reps)
-  tracksWeight    Boolean             @default(true)
-  createdByUserId String? // null = catálogo oficial
-  source          ExerciseSource      @default(user)
+  id                   String                 @id @default(cuid())
+  slug                 String                 @unique @db.VarChar(80)
+  name                 String                 @db.VarChar(100)
+  nameEn               String?                @db.VarChar(100)
+  description          String?                @db.Text
+  instructions         Json? // string[] de pasos (es-AR)
+  mediaUrl             String?                @db.VarChar(2048)
+  equipment            Equipment              @default(other)
+  measureType          ExerciseMeasureType    @default(reps)
+  tracksWeight         Boolean                @default(true)
+  createdByUserId      String? // null = catálogo oficial
+  curationStatus       ExerciseCurationStatus @default(pending) // curaduría (fase 4 rutinas): solo aplica a los propios
+  curationIgnoredUsers Int? // usuarios distintos del grupo al ignorarlo: si crece, el grupo vuelve a aparecer
+  source               ExerciseSource         @default(user)
 
   createdBy  User?              @relation(fields: [createdByUserId], references: [id], onDelete: SetNull)
   aliases    ExerciseAlias[]
@@ -427,16 +441,28 @@ model ExerciseMuscle {
   @@index([muscleId])
 }
 
+// Sugerencia de la IA para un grupo de ejercicios propios (fase 4 rutinas). Se reusa mientras el grupo
+// no cambie (`groupHash`); la IA nunca aplica nada sola.
+model ExerciseCurationSuggestion {
+  id        String                   @id @default(cuid())
+  groupKey  String                   @unique @db.VarChar(100)
+  groupHash String                   @db.Char(64)
+  decision  ExerciseCurationDecision
+  payload   Json // CurationSuggestion (src/server/curation/analyze.ts)
+  createdAt DateTime                 @default(now())
+  updatedAt DateTime                 @updatedAt
+}
+
 model Routine {
-  id         String            @id @default(cuid())
-  name       String            @db.VarChar(100)
-  notes      String?           @db.Text
-  userId     String
-  visibility RoutineVisibility @default(private)
+  id                  String            @id @default(cuid())
+  name                String            @db.VarChar(100)
+  notes               String?           @db.Text
+  userId              String
+  visibility          RoutineVisibility @default(private)
   /// Rutina de la que se copió (null si no es copia o si el original se borró).
   copiedFromRoutineId String?
   /// Nombre del autor al momento de copiar: "Basada en la rutina de Juan" aunque el original se borre.
-  copiedFromUserName  String? @db.VarChar(80)
+  copiedFromUserName  String?           @db.VarChar(80)
 
   user       User              @relation(fields: [userId], references: [id], onDelete: Cascade)
   copiedFrom Routine?          @relation("RoutineCopies", fields: [copiedFromRoutineId], references: [id], onDelete: SetNull)

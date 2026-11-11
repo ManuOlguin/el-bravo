@@ -263,6 +263,21 @@ export function renderNotification(type: NotificationType, data: Record<string, 
       }
       return { icon: emoji, title: `${actor} reaccionó ${emoji} a tu entrenamiento`, href: activityHref, emphasis: [actor] };
     }
+    case "exercise_promoted": {
+      const mine = str(data.exerciseName) ?? "tu ejercicio";
+      const official = str(data.catalogName) ?? mine;
+      const body = "Tus rutinas y tu historial ya lo usan.";
+      if (data.kind === "alias") {
+        return { icon: "📚", title: `Tu ejercicio «${mine}» ahora es «${official}» del catálogo`, body, href: "/routines", emphasis: [mine, official] };
+      }
+      return {
+        icon: "📚",
+        title: `Tu ejercicio «${mine}» ahora es parte del catálogo`,
+        body: official !== mine ? `Se llama «${official}». ${body}` : body,
+        href: "/routines",
+        emphasis: [mine],
+      };
+    }
     case "weekly_digest":
       return { icon: "📬", title: "Tu resumen semanal", href: "/home", emphasis: [] };
   }

@@ -250,6 +250,19 @@ describe("planActivityNotifications", () => {
 describe("renderNotification", () => {
   const base = { actorId: "manu", actorName: "Manu", groupId: "g1", groupName: "Los Bravos", seasonId: "s1", seasonName: "Temporada Verano", activityId: "a1" };
 
+  it("exercise_promoted: promovido y sinónimo", () => {
+    expect(renderNotification("exercise_promoted", { ...base, kind: "promote", exerciseName: "remo hammer", catalogName: "Remo en máquina Hammer" }, "ana")).toMatchObject({
+      icon: "📚",
+      title: "Tu ejercicio «remo hammer» ahora es parte del catálogo",
+      body: "Se llama «Remo en máquina Hammer». Tus rutinas y tu historial ya lo usan.",
+      href: "/routines",
+    });
+    expect(renderNotification("exercise_promoted", { ...base, kind: "alias", exerciseName: "Banca plana", catalogName: "Press de Banca" }, "ana")).toMatchObject({
+      title: "Tu ejercicio «Banca plana» ahora es «Press de Banca» del catálogo",
+      body: "Tus rutinas y tu historial ya lo usan.",
+    });
+  });
+
   it("first_workout_of_week", () => {
     expect(renderNotification("first_workout_of_week", base, "lucio")).toMatchObject({
       icon: "🔥",
