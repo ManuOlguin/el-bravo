@@ -10,6 +10,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "./db";
 import { catalogItemSchema, mediaUrlFor, type CatalogItem } from "../../src/features/exercises/catalog-schema";
 import { normalize } from "../../src/features/exercises/search";
+import { CURATED_ALIAS_LOCALE } from "../../src/features/exercises/types";
 
 const DATA_PATH = path.join(process.cwd(), "prisma/seed/data/exercises.json");
 
@@ -64,8 +65,8 @@ export async function seedExercises(): Promise<number> {
     });
 
     await prisma.$transaction([
-      prisma.exerciseAlias.deleteMany({ where: { exerciseId: exercise.id } }),
-      prisma.exerciseAlias.createMany({ data: aliases }),
+      prisma.exerciseAlias.deleteMany({ where: { exerciseId: exercise.id, locale: { not: CURATED_ALIAS_LOCALE } } }),
+      prisma.exerciseAlias.createMany({ data: aliases, skipDuplicates: true }),
       prisma.exerciseMuscle.deleteMany({ where: { exerciseId: exercise.id } }),
       prisma.exerciseMuscle.createMany({ data: muscles }),
     ]);

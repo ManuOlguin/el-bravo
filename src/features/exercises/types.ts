@@ -30,6 +30,9 @@ export const GROUP_LABEL: Record<string, string> = {
   core: "Core",
 };
 
+/** `ExerciseAlias.locale` de los alias que agrega la curaduría: el seed no los borra al recargar el catálogo. */
+export const CURATED_ALIAS_LOCALE = "curated";
+
 export type ExerciseSummary = {
   id: string;
   name: string;

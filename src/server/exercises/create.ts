@@ -1,4 +1,5 @@
 import "server-only";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/src/lib/db";
 import { slugify } from "@/prisma/seed/slugify";
 import { normalize } from "@/src/features/exercises/search";
@@ -20,11 +21,14 @@ async function findVisibleDuplicate(userId: string, name: string) {
   return rows.find((r) => normalize(r.name) === target) ?? null;
 }
 
-async function uniqueSlug(name: string) {
+/**
+ * Slug legible y libre (`base`, `base-2`, …). `db` permite usarlo dentro de una transacción (curaduría);
+ * `exceptId` ignora el slug de esa misma fila.
+ */
+export async function uniqueSlug(name: string, { db = prisma, exceptId }: { db?: Pick<Prisma.TransactionClient, "exercise">; exceptId?: string } = {}) {
   const base = slugify(name).slice(0, 70).replace(/-$/, "") || "ejercicio";
-  const taken = new Set(
-    (await prisma.exercise.findMany({ where: { slug: { startsWith: base } }, select: { slug: true } })).map((r) => r.slug)
-  );
+  const where = { slug: { startsWith: base }, ...(exceptId ? { id: { not: exceptId } } : {}) };
+  const taken = new Set((await db.exercise.findMany({ where, select: { slug: true } })).map((r) => r.slug));
   for (let i = 1; ; i++) {
     const slug = i === 1 ? base : `${base}-${i}`;
     if (!taken.has(slug)) return slug;

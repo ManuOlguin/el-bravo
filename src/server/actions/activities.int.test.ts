@@ -129,6 +129,17 @@ describe("createActivityAction", () => {
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.error).toMatch(/ya no existe/);
   });
+
+  it("un ejercicio que ya no existe (borrador con un propio que la curaduría fusionó) devuelve un error entendible", async () => {
+    const { user, strength } = await setup();
+    const gone = await prisma.exercise.create({ data: { slug: "remo-hammer-x1", name: "Remo Hammer", createdByUserId: user.id } });
+    await prisma.exercise.delete({ where: { id: gone.id } });
+    as(user);
+    const set = { kind: "normal" as const, reps: 10, durationSeconds: null, weightKg: 40, restSeconds: null, completed: true };
+    const r = await createActivityAction(input(strength.id, { exercises: [{ exerciseId: gone.id, notes: null, sets: [set] }] }));
+    expect(r).toEqual({ ok: false, error: "Algún dato del entrenamiento ya no existe (tipo de actividad o ejercicio). Recargá y probá de nuevo." });
+    expect(await prisma.activity.count()).toBe(0);
+  });
 });
 
 describe("updateActivityAction / deleteActivityAction", () => {
