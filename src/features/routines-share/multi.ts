@@ -47,7 +47,7 @@ export function buildMultiDraft(selected: AiRoutineImport[], catalog: CatalogEnt
 }
 
 const toTargets = (sets: ParsedSet[]) =>
-  sets.map((s) => ({ kind: s.kind, targetReps: s.reps, targetWeightKg: s.weightKg, targetDurationSeconds: s.durationSeconds, restSeconds: null }));
+  sets.map((s) => ({ kind: s.kind, targetReps: s.reps, targetWeightKg: s.weightKg, targetDurationSeconds: s.durationSeconds, restSeconds: null, ...(s.drops?.length ? { targetDrops: s.drops } : {}) }));
 
 /** Una `RoutineInput` por rutina, con los ejercicios revisados; cada una lleva solo las definiciones de nuevos que usa. */
 export function multiDraftToInputs(m: MultiImportDraft): RoutineInput[] {

@@ -3,12 +3,13 @@
  * WhatsApp. `parseRoutineText` es tolerante con lo que escribe la gente; `routineToText` (Task 3)
  * escribe el formato canónico. Puro, sin I/O.
  */
+import { MAX_DROPS, type DropStep } from "@/src/lib/sets";
 import type { RoutineForEditor } from "@/src/schemas/routine";
 import type { SetKind } from "@/src/features/workout/state";
 import type { ParsedExercise, ParsedRoutine, ParsedSet } from "./types";
 
 const MAX_SETS = 30;
-const KIND_PREFIX: Record<string, SetKind> = { w: "warmup", d: "drop", f: "failure" };
+const KIND_PREFIX: Record<string, SetKind> = { w: "warmup", a: "approach", d: "drop", f: "failure" };
 /** "Nombre — series": guión largo/medio/corto con espacios, o dos puntos seguidos de espacio ("Entreno 18:00" no separa). */
 const SEPARATOR = String.raw`(?:\s[—–-]\s|:\s+)`;
 const EXERCISE_LINE = new RegExp(`^(.+?)\\s*${SEPARATOR}(.+)$`);
@@ -28,11 +29,11 @@ function parseDuration(v: string): number | null {
   return secs ? Number(secs[1]) : null;
 }
 
-/** Una serie suelta: "[W|D|F] 10 @ 50 kg" o "[W|D|F] 45s" o "máx". */
-function parseOneSet(raw: string): ParsedSet | null {
+/** Un peso de la serie: "[W|A|D|F] 10 @ 50 kg" o "[W|A|D|F] 45s" o "máx". */
+function parseStep(raw: string): ParsedSet | null {
   let t = raw.trim();
   let kind: SetKind = "normal";
-  const pre = t.match(/^([wdf])\s+/i);
+  const pre = t.match(/^([wadf])\s+/i);
   if (pre) {
     kind = KIND_PREFIX[pre[1].toLowerCase()];
     t = t.slice(pre[0].length);
@@ -48,6 +49,15 @@ function parseOneSet(raw: string): ParsedSet | null {
   const m = t.match(new RegExp(`^(\\d+)(?:\\s*(?:reps?)?)?(?:\\s*@\\s*${NUM}\\s*(?:kgs?)?)?$`, "i"));
   if (!m) return null;
   return set({ kind, reps: clampInt(Number(m[1]), 1, 1000), weightKg: m[2] ? Math.min(1000, num(m[2])) : null });
+}
+
+/** Una serie suelta; un dropset encadena sus bajadas con ">" (o "→"): "D 8 @ 80 kg > 6 @ 60 kg". */
+function parseOneSet(raw: string): ParsedSet | null {
+  const steps = raw.split(/\s*[>→]\s*/).slice(0, MAX_DROPS + 1).map(parseStep);
+  if (!steps.every((s): s is ParsedSet => s !== null)) return null;
+  const [first, ...rest] = steps;
+  if (rest.length === 0) return first;
+  return { ...first, kind: "drop", drops: rest.map(({ reps, durationSeconds, weightKg }) => ({ reps, durationSeconds, weightKg })) };
 }
 
 /** "4×8 @ 60 kg" / "3×45s" / "3×máx" / "10 @ 50, 8 @ 55" → series. */
@@ -135,19 +145,21 @@ export function looksLikeBravoFormat(p: ParsedRoutine): boolean {
 }
 
 const fmtNum = (n: number) => String(Math.round(n * 100) / 100).replace(".", ",");
-const PREFIX: Partial<Record<SetKind, string>> = { warmup: "W ", drop: "D ", failure: "F " };
+const PREFIX: Partial<Record<SetKind, string>> = { warmup: "W ", approach: "A ", drop: "D ", failure: "F " };
 
 type TargetSet = RoutineForEditor["exercises"][number]["sets"][number];
 
-/** Una serie en el formato de texto ("W 10 @ 50 kg", "45s", "máx"). `withKind: false` omite el prefijo W/D/F (la vista de lectura ya lo muestra aparte). */
+/** Un peso de la serie: "10 @ 50 kg", "45s", "máx". */
+function stepText({ reps, durationSeconds: d, weightKg }: DropStep): string {
+  if (d) return d >= 60 && d % 60 !== 0 ? `${Math.floor(d / 60)}:${String(d % 60).padStart(2, "0")}` : d >= 60 ? `${d / 60}:00` : `${d}s`;
+  return `${reps === null ? "máx" : reps}${weightKg !== null ? ` @ ${fmtNum(weightKg)} kg` : ""}`;
+}
+
+/** Una serie en el formato de texto ("W 10 @ 50 kg", "D 8 @ 80 kg > 6 @ 60 kg"). `withKind: false` omite el prefijo W/A/D/F (la vista de lectura ya lo muestra aparte). */
 export function oneSetText(s: TargetSet, withKind = true): string {
   const prefix = withKind ? (PREFIX[s.kind] ?? "") : "";
-  if (s.targetDurationSeconds) {
-    const d = s.targetDurationSeconds;
-    return `${prefix}${d >= 60 && d % 60 !== 0 ? `${Math.floor(d / 60)}:${String(d % 60).padStart(2, "0")}` : d >= 60 ? `${d / 60}:00` : `${d}s`}`;
-  }
-  const weight = s.targetWeightKg !== null ? ` @ ${fmtNum(s.targetWeightKg)} kg` : "";
-  return `${prefix}${s.targetReps === null ? "máx" : s.targetReps}${weight}`;
+  const first = { reps: s.targetReps, durationSeconds: s.targetDurationSeconds, weightKg: s.targetWeightKg };
+  return prefix + [first, ...(s.kind === "drop" ? (s.targetDrops ?? []) : [])].map(stepText).join(" > ");
 }
 
 function setsText(sets: TargetSet[]): string {

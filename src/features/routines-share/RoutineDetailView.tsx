@@ -83,7 +83,8 @@ export function RoutineDetailView({ routine, shareUrl }: { routine: RoutineView;
                 <ul className="flex flex-wrap gap-1.5" aria-label={`Series de ${e.exercise.name}`}>
                   {e.sets.map((s, j) => (
                     <li key={j}>
-                      <Pill>
+                      {/* Un dropset largo no entra en un renglón: se corta en líneas en vez de salirse de la tarjeta. */}
+                      <Pill className={s.kind === "drop" ? "rounded-xl whitespace-normal" : undefined}>
                         {labels[j]} · {oneSetText(s, false)}
                       </Pill>
                     </li>

@@ -100,7 +100,7 @@ export function importDraftToRoutine(d: ImportDraft, muscles?: CatalogMuscle[]):
         : { id: `${PENDING_PREFIX}${i.match.draft.tempId}`, name: i.match.draft.name, nameEn: i.match.draft.nameEn, measureType: i.match.draft.measureType,
             equipment: i.match.draft.equipment, tracksWeight: i.match.draft.tracksWeight, primaryGroupKey: primaryGroupOf(i.match.draft, muscles), mediaUrl: null },
       restSeconds: i.restSeconds, notes: null,
-      sets: i.sets.map((s) => ({ kind: s.kind, targetReps: s.reps, targetWeightKg: s.weightKg, targetDurationSeconds: s.durationSeconds, restSeconds: null })),
+      sets: i.sets.map((s) => ({ kind: s.kind, targetReps: s.reps, targetWeightKg: s.weightKg, targetDurationSeconds: s.durationSeconds, restSeconds: null, ...(s.drops?.length ? { targetDrops: s.drops } : {}) })),
     })),
   };
 }

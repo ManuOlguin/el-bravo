@@ -282,7 +282,7 @@ describe("prompt y schema", () => {
     expect(exercise.properties).toHaveProperty("sourceText");
     expect(exercise.properties).not.toHaveProperty("sets");
     const group = (exercise.properties.setGroups as { items: { properties: Record<string, unknown> } }).items;
-    expect(Object.keys(group.properties).sort()).toEqual(["count", "durationSeconds", "kind", "reps", "weightKg"]);
+    expect(Object.keys(group.properties).sort()).toEqual(["count", "drops", "durationSeconds", "kind", "reps", "weightKg"]);
     expect(JSON.stringify(schema)).toContain(JSON.stringify(CTX.muscleSlugs));
   });
 });
@@ -342,5 +342,19 @@ describe("importar desde archivos (3b)", () => {
     expect(r.routines[0].parsed.exercises[0].name).toBe("Press de Banca");
     expect(generateJson).toHaveBeenCalledTimes(1);
     expect(generateJson.mock.calls[0][0]).toMatchObject({ schemaName: "routine_import", schema: routineImportJsonSchema(CTX.muscleSlugs), timeoutMs: AI_IMPORT_TIMEOUT_MS });
+  });
+});
+
+describe("dropsets en la respuesta de la IA", () => {
+  const drops = [{ reps: 6, durationSeconds: null, weightKg: 60 }];
+
+  it("las bajadas llegan solo en las series drop; approach se respeta", () => {
+    const { sets } = parse(res([ex({ setGroups: [{ ...g(1, 5, 60, "approach"), drops: [] }, { ...g(1, 8, 80, "drop"), drops }, { ...g(1, 8, 80), drops }] })])).parsed.exercises[0];
+    expect(sets).toEqual([set(5, 60, "approach"), { ...set(8, 80, "drop"), drops }, set(8, 80)]);
+  });
+
+  it("bajadas rotas se corrigen o descartan sin tirar la serie", () => {
+    const { sets } = parse(res([ex({ setGroups: [{ ...g(1, 8, 80, "drop"), drops: "x" }, { ...g(1, 8, 80, "drop"), drops: [{ reps: -1, durationSeconds: null, weightKg: 60 }] }] })])).parsed.exercises[0];
+    expect(sets).toEqual([set(8, 80, "drop"), { ...set(8, 80, "drop"), drops: [{ reps: null, durationSeconds: null, weightKg: 60 }] }]);
   });
 });

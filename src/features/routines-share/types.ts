@@ -1,7 +1,8 @@
+import type { DropStep } from "@/src/lib/sets";
 import type { SetKind } from "@/src/features/workout/state";
 import type { Equipment, ExerciseSummary } from "@/src/features/exercises/types";
 
-export type ParsedSet = { kind: SetKind; reps: number | null; durationSeconds: number | null; weightKg: number | null };
+export type ParsedSet = DropStep & { kind: SetKind; drops?: DropStep[] };
 export type ParsedExercise = { name: string; restSeconds: number | null; sets: ParsedSet[] };
 export type ParsedRoutine = { name: string; notes: string | null; exercises: ParsedExercise[]; unparsedLines: string[] };
 

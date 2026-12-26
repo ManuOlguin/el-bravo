@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RoutineForEditor } from "@/src/schemas/routine";
-import { looksLikeBravoFormat, parseRoutineText, routineToText } from "./format";
+import { looksLikeBravoFormat, oneSetText, parseRoutineText, routineToText } from "./format";
 
 const s = (reps: number | null, weightKg: number | null = null, kind = "normal", durationSeconds: number | null = null) => ({ kind, reps, weightKg, durationSeconds });
 
@@ -147,5 +147,38 @@ Hecho con El Bravo · https://elbravo.vercel.app/routines/r1`);
 
   it("sin url, el pie no lleva link", () => {
     expect(routineToText(ROUTINE).trimEnd().split("\n").at(-1)).toBe("Hecho con El Bravo");
+  });
+});
+
+describe("dropsets y aproximación", () => {
+  const step = (reps: number, weightKg: number) => ({ reps, durationSeconds: null, weightKg });
+  const line = "Press de Banca — A 5 @ 60 kg, D 8 @ 80 kg > 6 @ 60 kg > 10 @ 40 kg";
+
+  it("se leen con sus bajadas", () => {
+    expect(parseRoutineText(line).exercises[0].sets).toEqual([
+      { kind: "approach", ...step(5, 60) },
+      { kind: "drop", ...step(8, 80), drops: [step(6, 60), step(10, 40)] },
+    ]);
+  });
+
+  it("acepta → y varias series iguales; sin prefijo también es drop", () => {
+    const { sets } = parseRoutineText("Curl — 2×10 @ 20 kg → 8 @ 15 kg").exercises[0];
+    expect(sets).toHaveLength(2);
+    expect(sets[1]).toEqual({ kind: "drop", ...step(10, 20), drops: [step(8, 15)] });
+  });
+
+  it("una bajada que no se entiende no se pierde en silencio: la línea queda sin leer", () => {
+    const p = parseRoutineText("Rutina\nPress — 3×10\nCurl — D 10 @ 20 kg > lo que salga");
+    expect(p.exercises.map((e) => e.name)).toEqual(["Press"]);
+    expect(p.unparsedLines).toHaveLength(1);
+  });
+
+  it("se escriben igual que se leen", () => {
+    const base = { targetDurationSeconds: null, restSeconds: null };
+    const drop = { ...base, kind: "drop" as const, targetReps: 8, targetWeightKg: 80, targetDrops: [step(6, 60), step(10, 40)] };
+    expect(oneSetText(drop)).toBe("D 8 @ 80 kg > 6 @ 60 kg > 10 @ 40 kg");
+    expect(oneSetText(drop, false)).toBe("8 @ 80 kg > 6 @ 60 kg > 10 @ 40 kg");
+    expect(oneSetText({ ...drop, kind: "failure" })).toBe("F 8 @ 80 kg");
+    expect(`Press de Banca — ${[{ ...base, kind: "approach" as const, targetReps: 5, targetWeightKg: 60 }, drop].map((s) => oneSetText(s)).join(", ")}`).toBe(line);
   });
 });

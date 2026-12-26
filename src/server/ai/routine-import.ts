@@ -5,6 +5,7 @@ import "server-only";
  * descarta lo inválido) y la mapea a `ParsedRoutine` + `hints` para reusar `matchImport` de la fase 1.
  */
 import { z } from "zod";
+import { MAX_DROPS } from "@/src/lib/sets";
 import { normalizeTo100 } from "@/src/features/exercises/muscle-share";
 import { normalize } from "@/src/features/exercises/search";
 import { EQUIPMENT, type Equipment } from "@/src/features/exercises/types";
@@ -21,7 +22,7 @@ const MAX_SETS = 30;
 const MAX_ROUTINES_IN_TEXT = 50;
 const MAX_MUSCLES = 8;
 const MAX_OUTPUT_TOKENS = 16_000;
-const SET_KINDS = ["warmup", "normal", "drop", "failure"] as const;
+const SET_KINDS = ["warmup", "approach", "normal", "drop", "failure"] as const;
 /** Equipamiento con el que, por defecto, se anota el peso. */
 const WEIGHTED: ReadonlySet<Equipment> = new Set(["barbell", "dumbbell", "machine", "cable", "kettlebell"]);
 
@@ -44,13 +45,22 @@ export function routineImportJsonSchema(muscleSlugs: string[]): JsonSchema {
   const setGroup = {
     type: "object",
     additionalProperties: false,
-    required: ["count", "kind", "reps", "durationSeconds", "weightKg"],
+    required: ["count", "kind", "reps", "durationSeconds", "weightKg", "drops"],
     properties: {
       count: { type: "integer" },
       kind: { type: "string", enum: [...SET_KINDS] },
       reps: nullable("integer"),
       durationSeconds: nullable("integer"),
       weightKg: nullable("number"),
+      drops: {
+        type: "array",
+        items: {
+          type: "object",
+          additionalProperties: false,
+          required: ["reps", "durationSeconds", "weightKg"],
+          properties: { reps: nullable("integer"), durationSeconds: nullable("integer"), weightKg: nullable("number") },
+        },
+      },
     },
   };
   const newExercise = {
@@ -123,8 +133,10 @@ const SYSTEM = [
   "- measureType: \"duration\" si se mide por tiempo (plancha, bici, cinta, sostener); si no, \"reps\".",
   "- setGroups: una entrada por GRUPO de series iguales y seguidas, con count (entero, cuántas series). \"4x8 a 60 kg\" es UN grupo con count 4;",
   "  una pirámide o series distintas (12x40, 10x50, 8x60) son un grupo por serie distinta, en el orden del texto (cada uno con count 1 si no se repite).",
-  "  Máximo 30 series en total por ejercicio. kind: \"warmup\" (calentamiento o aproximación),",
-  "  \"drop\" (drop set), \"failure\" solo si dice \"al fallo\" o \"fallo\"; si no, \"normal\".",
+  "  Máximo 30 series en total por ejercicio. kind: \"warmup\" (calentamiento), \"approach\" (series de aproximación, antes de las efectivas),",
+  "  \"drop\" (drop set, serie descendente), \"failure\" solo si dice \"al fallo\" o \"fallo\"; si no, \"normal\".",
+  "  drops: solo para kind \"drop\", las bajadas DESPUÉS del primer peso, en orden (\"80x8 + 60x6 + 40x10\" → weightKg 80, reps 8 y dos drops).",
+  "  Un dropset es UN grupo con count 1 (o más si se repite entero), no una serie por bajada. En los demás casos, drops vacío.",
   "  \"máx\" o \"máximo\" sin \"al fallo\" no es failure: kind \"normal\" (o el que indique, p. ej. warmup) con reps null.",
   "  reps: repeticiones (un rango 8-12 → el número mayor) o null si no hay número. durationSeconds: segundos si es por tiempo, si no null.",
   "  weightKg: kilos o null (libras → kg: 1 lb = 0,4536 kg). Si no se indican series, un solo grupo con count 1 y todo null.",
@@ -181,13 +193,19 @@ export function buildRoutineImportFilesPrompt(input: { files: AiAttachment[]; ca
 // ---------- Validación y mapeo ----------
 
 const nullableInt = (min: number, max: number) => z.number().int().min(min).max(max).nullable().catch(null);
+const aiWeight = z.number().min(0).max(1000).nullable().catch(null);
+const aiDropsSchema = z
+  .array(z.object({ reps: nullableInt(1, 1000), durationSeconds: nullableInt(1, 36000), weightKg: aiWeight }))
+  .catch([])
+  .transform((d) => d.slice(0, MAX_DROPS));
 /** `count` roto (0, negativo, texto, decimal) se corrige: entero ≥ 1. El tope del total se aplica al expandir. */
 const aiSetGroupSchema = z.object({
   count: z.number().catch(1).transform((n) => Math.max(1, Math.min(MAX_SETS, Math.floor(n)))),
   kind: z.enum(SET_KINDS).catch("normal"),
   reps: nullableInt(1, 1000),
   durationSeconds: nullableInt(1, 36000),
-  weightKg: z.number().min(0).max(1000).nullable().catch(null),
+  weightKg: aiWeight,
+  drops: aiDropsSchema,
 });
 type AiSetGroup = z.infer<typeof aiSetGroupSchema>;
 const aiNewExerciseSchema = z.object({
@@ -216,6 +234,8 @@ const aiResponseSchema = z.object({
   routinesInText: z.number().catch(0).transform((n) => (Number.isFinite(n) ? Math.max(0, Math.min(MAX_ROUTINES_IN_TEXT, Math.floor(n))) : 0)),
 });
 
+const roundKg = (kg: number | null) => (kg === null ? null : Math.round(kg * 100) / 100);
+
 /** Expande los grupos en series, en orden; el ejercicio nunca pasa de MAX_SETS series (los grupos de más se recortan). */
 function toSets(groups: AiSetGroup[]): ParsedSet[] {
   const out: ParsedSet[] = [];
@@ -224,7 +244,8 @@ function toSets(groups: AiSetGroup[]): ParsedSet[] {
       kind: g.kind,
       reps: g.reps,
       durationSeconds: g.durationSeconds,
-      weightKg: g.weightKg === null ? null : Math.round(g.weightKg * 100) / 100,
+      weightKg: roundKg(g.weightKg),
+      ...(g.kind === "drop" && g.drops.length ? { drops: g.drops.map((d) => ({ ...d, weightKg: roundKg(d.weightKg) })) } : {}),
     };
     for (let i = 0; i < g.count && out.length < MAX_SETS; i++) out.push({ ...set });
   }
