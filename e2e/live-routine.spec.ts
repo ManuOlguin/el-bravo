@@ -1,19 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
-import { confirmDialog, login, passCelebration } from "./fixtures/helpers";
+import { addExercise, confirmDialog, liveBlock, login, passCelebration } from "./fixtures/helpers";
 
 const block = (page: Page, name: string) =>
   page.getByRole("region", { name: "Ejercicios" }).locator("section").filter({ has: page.getByRole("heading", { name, exact: true, level: 3 }) });
-const liveBlock = (page: Page, name: string) =>
-  page.locator("section").filter({ has: page.getByRole("heading", { name, exact: true, level: 3 }) });
-
-async function addExercise(page: Page, query: string, name: RegExp) {
-  await page.getByRole("button", { name: "Agregar ejercicios", exact: true }).click();
-  const picker = page.getByRole("dialog", { name: "Agregar ejercicios" });
-  await picker.getByLabel("Buscar ejercicio").fill(query);
-  await picker.getByRole("button", { name }).first().click();
-  await picker.getByRole("button", { name: "Agregar (1)" }).click();
-  await expect(picker).toBeHidden();
-}
 
 test("rutina con un ejercicio por tiempo: en vivo, retomar, terminar y actualizar la rutina", async ({ page }) => {
   await login(page, "rita");
@@ -137,4 +126,46 @@ test("entrenamiento olvidado: avisa en toda la app y al volver propone guardarlo
   // Guardado: el aviso desaparece.
   await page.goto("/home");
   await expect(page.getByRole("link", { name: /Entrenando · Olvidada E2E|¿Terminaste «Olvidada E2E»\?/ })).toHaveCount(0);
+});
+
+// Va al final: el primer test necesita que Rita todavía no tenga rutinas.
+test("dropset: se arma en la rutina, se entrena, cuenta como una serie y queda en el resumen", async ({ page }) => {
+  await login(page, "rita");
+  await page.goto("/routines/new");
+  await page.getByLabel("Nombre").fill("Drop E2E");
+  await addExercise(page, "press de banca", /^Press de Banca/);
+  const bench = liveBlock(page, "Press de Banca");
+  await bench.getByLabel("Kilos de la serie 1", { exact: true }).fill("80");
+  await bench.getByLabel("Repeticiones de la serie 1", { exact: true }).fill("8");
+  // Normal → Calentamiento → Aproximación → Drop set
+  await bench.getByRole("button", { name: /^Serie 1, Normal/ }).click();
+  await bench.getByRole("button", { name: /^Serie W, Calentamiento/ }).click();
+  await bench.getByRole("button", { name: /^Serie A, Aproximación/ }).click();
+  await bench.getByLabel("Kilos de la bajada 1 de la serie D").fill("60");
+  await bench.getByLabel("Repeticiones de la bajada 1 de la serie D").fill("6");
+  await bench.getByRole("button", { name: "Agregar bajada a la serie D" }).click();
+  await bench.getByLabel("Kilos de la bajada 2 de la serie D").fill("40");
+  await bench.getByLabel("Repeticiones de la bajada 2 de la serie D").fill("10");
+  await page.getByRole("button", { name: "Crear rutina" }).click();
+  await expect(page).toHaveURL(/\/routines$/);
+
+  await page.getByRole("listitem").filter({ hasText: "Drop E2E" }).getByRole("link", { name: "Empezar" }).click();
+  const live = liveBlock(page, "Press de Banca");
+  await expect(live.getByLabel("Kilos de la bajada 1 de la serie D")).toHaveValue("60");
+  await live.getByRole("button", { name: "Quitar última bajada de la serie D" }).click();
+  await live.getByRole("button", { name: "Marcar serie D como hecha" }).click();
+  // 80×8 + 60×6 = 1.000 kg, y cuenta como una sola serie.
+  await expect(page.getByText(/^1\/3 series · 1\.000 kg/)).toBeVisible();
+
+  // Recargar en medio del entrenamiento conserva las bajadas.
+  await page.reload();
+  await page.getByRole("button", { name: "Retomar entrenamiento" }).click();
+  await expect(live.getByLabel("Repeticiones de la bajada 1 de la serie D")).toHaveValue("6");
+
+  await page.getByRole("button", { name: "Terminar" }).click();
+  await confirmDialog(page, "Terminar");
+  await page.getByRole("dialog", { name: "¿Qué hiciste?" }).getByRole("button", { name: "Guardar entrenamiento" }).click();
+  await passCelebration(page);
+  await page.getByRole("dialog", { name: "Resultado del entrenamiento" }).locator('a[href^="/workout/"]').click();
+  await expect(page.getByText("80×8 → 60×6")).toBeVisible();
 });

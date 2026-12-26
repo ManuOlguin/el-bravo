@@ -94,3 +94,17 @@ export async function logQuickWorkout(page: Page, opts: { category: string; minu
   await expect(result.getByRole("heading", { name: "¡Bien ahí! 💪" })).toBeVisible();
   return result;
 }
+
+/** Bloque de un ejercicio en el editor o en el entrenamiento en vivo. */
+export const liveBlock = (page: Page, name: string) =>
+  page.locator("section").filter({ has: page.getByRole("heading", { name, exact: true, level: 3 }) });
+
+/** Agrega un ejercicio desde el buscador del editor. */
+export async function addExercise(page: Page, query: string, name: RegExp) {
+  await page.getByRole("button", { name: "Agregar ejercicios", exact: true }).click();
+  const picker = page.getByRole("dialog", { name: "Agregar ejercicios" });
+  await picker.getByLabel("Buscar ejercicio").fill(query);
+  await picker.getByRole("button", { name }).first().click();
+  await picker.getByRole("button", { name: "Agregar (1)" }).click();
+  await expect(picker).toBeHidden();
+}
