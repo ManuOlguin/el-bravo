@@ -26,4 +26,10 @@ describe("format", () => {
     expect(restLabel(90)).toBe("Descanso: 1:30 min");
     expect(restLabel(0)).toBe("Sin descanso");
   });
+
+  it("aproximación y dropset: etiqueta, rotación y texto", () => {
+    expect(setLabels([{ kind: "approach" }, { kind: "normal" }, { kind: "drop" }])).toEqual(["A", "1", "D"]);
+    expect((["normal", "warmup", "approach", "drop", "failure"] as const).map(nextKind)).toEqual(["warmup", "approach", "drop", "failure", "normal"]);
+    expect(setText({ reps: 8, durationSeconds: null, weightKg: 80, drops: [{ reps: 6, durationSeconds: null, weightKg: 60 }] })).toBe("80×8 → 60×6");
+  });
 });

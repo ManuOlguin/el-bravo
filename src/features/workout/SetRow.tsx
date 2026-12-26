@@ -1,9 +1,10 @@
 "use client";
 import { useRef, useState } from "react";
 import { NumberInput, cn } from "@/src/components/ui";
+import { MAX_DROPS, type DropStep } from "@/src/lib/sets";
 import { KIND_LABEL, formatKg, setText, type PreviousSetLike } from "./format";
 import { CheckIcon, TrashIcon } from "./icons";
-import type { SetDraft, WorkoutMode } from "./state";
+import { blankDrop, type SetDraft, type WorkoutMode } from "./state";
 
 /** Plantilla de columnas compartida por el encabezado (`SetTable`) y las filas. */
 export function setGridClass(mode: WorkoutMode) {
@@ -120,6 +121,7 @@ export function SetRow({
             "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
             set.kind === "normal" && "bg-surface-2 text-fg",
             set.kind === "warmup" && "bg-warning/15 text-warning",
+            set.kind === "approach" && "bg-surface-3 text-warning",
             set.kind === "drop" && "bg-primary/15 text-primary",
             set.kind === "failure" && "bg-danger/15 text-danger"
           )}
@@ -129,7 +131,8 @@ export function SetRow({
 
         {mode !== "plan" ? (
           <span className={cn("truncate text-center text-xs tabular-nums text-fg-subtle", done && "line-through")}>
-            {previous ? setText(previous) : "—"}
+            {/* En un dropset, las bajadas de la última vez se ven en sus propias filas. */}
+            {previous ? setText(set.kind === "drop" ? { ...previous, drops: [] } : previous) : "—"}
           </span>
         ) : null}
 
@@ -188,6 +191,94 @@ export function SetRow({
         >
           <TrashIcon size={16} />
         </button>
+      </div>
+
+      {set.kind === "drop" && (
+        <DropRows label={label} set={set} mode={mode} measure={measure} tracksWeight={tracksWeight} previous={previous?.drops} onChange={(drops) => onChange({ drops })} />
+      )}
+    </div>
+  );
+}
+
+/** Bajadas de un dropset: una fila de peso y reps por cada una, alineadas con las columnas de la serie. */
+function DropRows({
+  label,
+  set,
+  mode,
+  measure,
+  tracksWeight,
+  previous,
+  onChange,
+}: {
+  label: string;
+  set: SetDraft;
+  mode: WorkoutMode;
+  measure: "reps" | "duration";
+  tracksWeight: boolean;
+  previous?: DropStep[];
+  onChange(drops: DropStep[]): void;
+}) {
+  const valueKey = measure === "duration" ? "durationSeconds" : "reps";
+  const done = mode === "live" && set.completed;
+  return (
+    <div className={cn("space-y-1 bg-surface-1 pb-1", done && "bg-primary/10")}>
+      {set.drops.map((d, i) => {
+        const prev = previous?.[i];
+        const change = (patch: Partial<DropStep>) => onChange(set.drops.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+        return (
+          <div key={i} className={cn("grid items-center gap-1.5 px-1", setGridClass(mode), done && "opacity-70 [&_input]:line-through")}>
+            <span className="text-center text-sm font-bold text-primary" aria-hidden="true">
+              ↳
+            </span>
+            {mode !== "plan" && <span className="truncate text-center text-xs tabular-nums text-fg-subtle">{prev ? setText(prev) : "—"}</span>}
+            {tracksWeight ? (
+              <NumberInput
+                value={d.weightKg}
+                onChange={(v) => change({ weightKg: v })}
+                min={0}
+                max={1000}
+                aria-label={`Kilos de la bajada ${i + 1} de la serie ${label}`}
+                placeholder={prev?.weightKg != null ? formatKg(prev.weightKg) : "kg"}
+                className={compactInput}
+              />
+            ) : (
+              <span className="grid h-10 place-items-center text-sm text-fg-subtle" aria-hidden="true">
+                —
+              </span>
+            )}
+            <NumberInput
+              value={d[valueKey]}
+              onChange={(v) => change({ [valueKey]: v === null ? null : Math.round(v) })}
+              min={1}
+              max={measure === "duration" ? 36000 : 1000}
+              step={1}
+              aria-label={`${measure === "duration" ? "Segundos" : "Repeticiones"} de la bajada ${i + 1} de la serie ${label}`}
+              placeholder={prev?.[valueKey] != null ? String(prev[valueKey]) : measure === "duration" ? "s" : "reps"}
+              className={compactInput}
+            />
+          </div>
+        );
+      })}
+      <div className="flex gap-1 pl-12">
+        <button
+          type="button"
+          disabled={set.drops.length >= MAX_DROPS}
+          onClick={() => onChange([...set.drops, blankDrop()])}
+          aria-label={`Agregar bajada a la serie ${label}`}
+          className="h-10 rounded-lg px-3 text-xs font-semibold text-primary hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-40"
+        >
+          + Bajada
+        </button>
+        {set.drops.length > 0 && (
+          <button
+            type="button"
+            onClick={() => onChange(set.drops.slice(0, -1))}
+            aria-label={`Quitar última bajada de la serie ${label}`}
+            className="h-10 rounded-lg px-3 text-xs font-semibold text-fg-muted hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          >
+            − Quitar
+          </button>
+        )}
       </div>
     </div>
   );

@@ -11,7 +11,7 @@ const set = (completedAt: number | null): SetDraft => ({
   reps: 10,
   durationSeconds: null,
   weightKg: 50,
-  restSeconds: null,
+  drops: [], restSeconds: null,
   completed: completedAt !== null,
   completedAt,
 });

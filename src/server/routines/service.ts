@@ -1,6 +1,7 @@
 import "server-only";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/src/lib/db";
+import { parseDrops } from "@/src/lib/sets";
 import { AuthError } from "@/src/server/auth/errors";
 import { primaryGroupKeyOf, visibleTo } from "@/src/server/exercises/catalog";
 import { copyRoutineName, planExerciseCopies } from "./copy-plan";
@@ -167,6 +168,7 @@ async function writeExercises(tx: Tx, routineId: string, input: RoutineInput) {
             targetReps: s.targetReps,
             targetDurationSeconds: s.targetDurationSeconds,
             targetWeightKg: s.targetWeightKg,
+            targetDrops: s.kind === "drop" && s.targetDrops?.length ? s.targetDrops : undefined, // undefined = NULL en la base
             restSeconds: s.restSeconds,
           })),
         },
@@ -332,6 +334,7 @@ export async function copyRoutine(userId: string, routineId: string): Promise<{ 
             targetReps: s.targetReps,
             targetDurationSeconds: s.targetDurationSeconds,
             targetWeightKg: s.targetWeightKg,
+            targetDrops: parseDrops(s.targetDrops),
             restSeconds: s.restSeconds,
           })),
         })),
@@ -375,6 +378,7 @@ function toRoutineForEditor(r: RoutineEditorRow): RoutineForEditor {
         targetReps: s.targetReps,
         targetDurationSeconds: s.targetDurationSeconds,
         targetWeightKg: s.targetWeightKg,
+        targetDrops: parseDrops(s.targetDrops),
         restSeconds: s.restSeconds,
       })),
     })),
@@ -513,6 +517,7 @@ export async function updateRoutineFromWorkout(userId: string, routineId: string
           targetReps: s.reps,
           targetDurationSeconds: s.durationSeconds,
           targetWeightKg: s.weightKg,
+          targetDrops: s.drops,
           restSeconds: shared ? null : (s.restSeconds ?? null),
         })),
       };

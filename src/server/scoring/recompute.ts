@@ -6,6 +6,7 @@
  */
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/src/lib/db";
+import { parseDrops, setVolumeKg } from "@/src/lib/sets";
 import { dbDateToLocalDate, localDateOf } from "@/src/lib/time";
 import type { ActivityChange } from "@/src/server/activities/effects";
 import { computeSeasonScores, rankTotals } from "./compute";
@@ -225,7 +226,7 @@ export async function finalizeSeason(seasonId: string, opts: { publish: boolean;
 
 /**
  * Datos de los premios divertidos: categoría, series por grupo muscular (repartidas por el % de cada
- * músculo del ejercicio), kilos (peso × reps), fotos y reacciones entre miembros (sin contar las propias).
+ * músculo del ejercicio), kilos (peso × reps, con las bajadas de los dropsets), fotos y reacciones entre miembros (sin contar las propias).
  */
 async function loadAwardContext(tx: Tx, activities: ScoringActivity[], members: Set<string>): Promise<AwardContext> {
   const ids = activities.map((a) => a.id);
@@ -238,6 +239,7 @@ async function loadAwardContext(tx: Tx, activities: ScoringActivity[], members: 
       select: {
         weightKg: true,
         reps: true,
+        drops: true,
         activityExercise: { select: { activityId: true, exercise: { select: { muscles: { select: { percentage: true, muscle: { select: { groupKey: true } } } } } } } },
       },
     }),
@@ -249,7 +251,7 @@ async function loadAwardContext(tx: Tx, activities: ScoringActivity[], members: 
   for (const s of sets) {
     const e = ctx.activities.get(s.activityExercise.activityId);
     if (!e) continue;
-    if (s.weightKg && s.reps) e.volumeKg += s.weightKg * s.reps;
+    e.volumeKg += setVolumeKg({ ...s, drops: parseDrops(s.drops) });
     const muscles = s.activityExercise.exercise.muscles.filter((m) => m.percentage > 0);
     const total = muscles.reduce((acc, m) => acc + m.percentage, 0);
     for (const m of muscles) e.setsByGroup[m.muscle.groupKey] = (e.setsByGroup[m.muscle.groupKey] ?? 0) + m.percentage / total;

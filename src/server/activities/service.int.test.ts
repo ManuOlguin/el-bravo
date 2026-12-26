@@ -10,6 +10,9 @@ vi.mock("@/src/server/activities/effects", async (orig) => ({
 
 import { createActivity, updateActivity, deleteActivity, getActivityForEdit } from "./service";
 import { runActivityEffects } from "./effects";
+import { getUserStats } from "@/src/server/stats";
+import { getWorkoutHistory } from "@/src/server/stats/history";
+import { getLastPerformance, getWorkoutDetail } from "@/src/features/workout/server/queries";
 
 async function fixtures() {
   const user = await prisma.user.create({ data: { email: "a@a.com", passwordHash: "x", name: "A" } });
@@ -99,5 +102,24 @@ describe("activity service", () => {
     const e = await getActivityForEdit(user.id, activityId);
     expect(e).toMatchObject({ localDate: "2026-10-30", localTime: "18:00", durationMinutes: 70 });
     expect(e.exercises[0].sets).toHaveLength(2);
+  });
+
+  it("un dropset guarda sus bajadas, vuelve en todas las lecturas y suma volumen contando 1 serie", async () => {
+    const { user, cat, ex } = await fixtures();
+    const drops = [{ reps: 6, durationSeconds: null, weightKg: 60 }];
+    const set = { kind: "drop" as const, reps: 8, durationSeconds: null, weightKg: 80, restSeconds: null, completed: true, drops };
+    const { activityId } = await createActivity(user.id, { ...input(cat.id, ex.id), exercises: [{ exerciseId: ex.id, notes: null, sets: [set] }] });
+    expect((await getActivityForEdit(user.id, activityId)).exercises[0].sets[0].drops).toEqual(drops);
+    expect((await getWorkoutDetail(activityId))!.exercises[0].sets[0].drops).toEqual(drops);
+    expect((await getLastPerformance(user.id, [ex.id]))[ex.id][0].drops).toEqual(drops);
+    expect((await getWorkoutHistory(user.id)).items[0]).toMatchObject({ sets: 1, volumeKg: 1000 });
+    expect((await getUserStats(user.id)).totals).toMatchObject({ sets: 1, volumeKg: 1000 });
+  });
+
+  it("las bajadas de una serie que no es drop no se guardan", async () => {
+    const { user, cat, ex } = await fixtures();
+    const set = { kind: "failure" as const, reps: 8, durationSeconds: null, weightKg: 80, restSeconds: null, completed: true, drops: [{ reps: 6, durationSeconds: null, weightKg: 60 }] };
+    const { activityId } = await createActivity(user.id, { ...input(cat.id, ex.id), exercises: [{ exerciseId: ex.id, notes: null, sets: [set] }] });
+    expect((await getActivityForEdit(user.id, activityId)).exercises[0].sets[0].drops).toEqual([]);
   });
 });

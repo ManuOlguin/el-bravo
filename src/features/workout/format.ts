@@ -1,17 +1,18 @@
 /** Formatos y etiquetas del editor de series (puros, es-AR). */
+import type { DropStep } from "@/src/lib/sets";
 import type { SetKind } from "./state";
 
-export type PreviousSetLike = { reps: number | null; durationSeconds: number | null; weightKg: number | null };
+export type PreviousSetLike = DropStep & { drops?: DropStep[] };
 
-export const KIND_ORDER: SetKind[] = ["normal", "warmup", "drop", "failure"];
-export const KIND_LETTER: Record<Exclude<SetKind, "normal">, string> = { warmup: "W", drop: "D", failure: "F" };
-export const KIND_LABEL: Record<SetKind, string> = { normal: "Normal", warmup: "Calentamiento", drop: "Drop set", failure: "Al fallo" };
+export const KIND_ORDER: SetKind[] = ["normal", "warmup", "approach", "drop", "failure"];
+export const KIND_LETTER: Record<Exclude<SetKind, "normal">, string> = { warmup: "W", approach: "A", drop: "D", failure: "F" };
+export const KIND_LABEL: Record<SetKind, string> = { normal: "Normal", warmup: "Calentamiento", approach: "Aproximación", drop: "Drop set", failure: "Al fallo" };
 
 export function nextKind(k: SetKind): SetKind {
   return KIND_ORDER[(KIND_ORDER.indexOf(k) + 1) % KIND_ORDER.length];
 }
 
-/** Etiqueta de cada serie: W/D/F para las especiales y el número para las normales (1, 2, 3…). */
+/** Etiqueta de cada serie: W/A/D/F para las especiales y el número para las normales (1, 2, 3…). */
 export function setLabels(sets: { kind: SetKind }[]): string[] {
   let n = 0;
   return sets.map((s) => (s.kind === "normal" ? String(++n) : KIND_LETTER[s.kind]));
@@ -30,12 +31,17 @@ export function formatSeconds(s: number): string {
   return r ? `${m}:${String(r).padStart(2, "0")} min` : `${m} min`;
 }
 
-/** Texto compacto de una serie: "40×10", "×12", "45 s", "20 kg · 45 s". */
-export function setText(s: PreviousSetLike): string {
+/** Un peso de la serie: "40×10", "×12", "45 s", "20 kg · 45 s". */
+function stepText(s: DropStep): string {
   const kg = s.weightKg !== null && s.weightKg > 0 ? formatKg(s.weightKg) : null;
   if (s.durationSeconds !== null && s.reps === null) return kg ? `${kg} kg · ${formatSeconds(s.durationSeconds)}` : formatSeconds(s.durationSeconds);
   if (s.reps === null) return kg ? `${kg} kg` : "—";
   return kg ? `${kg}×${s.reps}` : `×${s.reps}`;
+}
+
+/** Texto compacto de una serie: "40×10"; un dropset encadena sus bajadas: "80×8 → 60×6". */
+export function setText(s: PreviousSetLike): string {
+  return [s, ...(s.drops ?? [])].map(stepText).join(" → ");
 }
 
 /** "1.234 kg" */

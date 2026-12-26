@@ -27,13 +27,18 @@ function isDraft(d: unknown): d is WorkoutDraft {
   );
 }
 
+/** Completa los campos que no existían cuando se guardó el borrador: así actualizar la app no pierde un entrenamiento en curso. */
+export function normalizeDraft(d: WorkoutDraft): WorkoutDraft {
+  return { ...d, exercises: d.exercises.map((e) => ({ ...e, sets: e.sets.map((s) => ({ ...s, drops: Array.isArray(s.drops) ? s.drops : [] })) })) };
+}
+
 export function readDraft(key: string): { draft: WorkoutDraft; savedAt: number } | null {
   try {
     const raw = window.localStorage.getItem(key);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Stored;
     if (parsed?.v !== VERSION || !isDraft(parsed.draft)) return null;
-    return { draft: parsed.draft, savedAt: parsed.savedAt };
+    return { draft: normalizeDraft(parsed.draft), savedAt: parsed.savedAt };
   } catch {
     return null;
   }

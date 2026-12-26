@@ -1,5 +1,6 @@
 import "server-only";
 import { prisma } from "@/src/lib/db";
+import { parseDrops } from "@/src/lib/sets";
 import type { ScoringEffect } from "@/src/server/scoring";
 import { exerciseSummarySelect, toExerciseSummary } from "@/src/server/routines/service";
 import type { ExerciseSummary } from "@/src/features/exercises/types";
@@ -40,13 +41,13 @@ export async function getLastPerformance(
         orderBy: [{ activity: { startedAt: "desc" } }, { position: "asc" }],
         select: {
           exerciseId: true,
-          sets: { orderBy: { position: "asc" }, select: { kind: true, reps: true, durationSeconds: true, weightKg: true } },
+          sets: { orderBy: { position: "asc" }, select: { kind: true, reps: true, durationSeconds: true, weightKg: true, drops: true } },
         },
       })
     )
   );
   const out: Record<string, PreviousSet[]> = {};
-  for (const r of rows) if (r) out[r.exerciseId] = r.sets;
+  for (const r of rows) if (r) out[r.exerciseId] = r.sets.map((s) => ({ ...s, drops: parseDrops(s.drops) }));
   return out;
 }
 
@@ -114,7 +115,7 @@ export async function getWorkoutDetail(activityId: string) {
           exercise: { select: exerciseSummarySelect },
           sets: {
             orderBy: { position: "asc" },
-            select: { id: true, kind: true, reps: true, durationSeconds: true, weightKg: true, restSeconds: true },
+            select: { id: true, kind: true, reps: true, durationSeconds: true, weightKg: true, drops: true, restSeconds: true },
           },
         },
       },
@@ -127,7 +128,11 @@ export async function getWorkoutDetail(activityId: string) {
   if (!a) return null;
   return {
     ...a,
-    exercises: a.exercises.map((e) => ({ ...e, exercise: toExerciseSummary(e.exercise) })),
+    exercises: a.exercises.map((e) => ({
+      ...e,
+      exercise: toExerciseSummary(e.exercise),
+      sets: e.sets.map((s) => ({ ...s, drops: parseDrops(s.drops) })),
+    })),
     points: a.scoreEntries.map((s) => ({
       seasonId: s.seasonId,
       seasonName: s.season.name,

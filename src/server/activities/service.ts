@@ -1,6 +1,7 @@
 import "server-only";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/src/lib/db";
+import { parseDrops } from "@/src/lib/sets";
 import { zonedToUtc, localDateOf, localTimeOf } from "@/src/lib/time";
 import { AuthError } from "@/src/server/auth/errors";
 import { activityInputSchema, type ActivityInput } from "@/src/schemas/workout";
@@ -47,6 +48,7 @@ async function writeExercises(tx: Tx, activityId: string, exercises: ActivityInp
             reps: s.reps,
             durationSeconds: s.durationSeconds,
             weightKg: s.weightKg,
+            drops: s.kind === "drop" && s.drops?.length ? s.drops : undefined, // undefined = NULL en la base
             restSeconds: s.restSeconds,
             completed: s.completed,
           })),
@@ -178,6 +180,7 @@ export async function getActivityForEdit(userId: string, activityId: string): Pr
         reps: s.reps,
         durationSeconds: s.durationSeconds,
         weightKg: s.weightKg,
+        drops: parseDrops(s.drops),
         restSeconds: s.restSeconds,
         completed: s.completed,
       })),

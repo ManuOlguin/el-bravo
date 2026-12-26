@@ -1,5 +1,6 @@
 import "server-only";
 import { prisma } from "@/src/lib/db";
+import { parseDrops, setVolumeKg } from "@/src/lib/sets";
 import { weekKeyOf } from "@/src/lib/time";
 import {
   computeMuscleMinutes,
@@ -26,7 +27,7 @@ export async function getUserStats(userId: string, opts: { range?: StatsRange; n
     }),
     prisma.activitySet.findMany({
       where: { completed: true, activityExercise: { activity: { userId } } },
-      select: { weightKg: true, reps: true, activityExercise: { select: { activityId: true, exerciseId: true } } },
+      select: { weightKg: true, reps: true, drops: true, activityExercise: { select: { activityId: true, exerciseId: true } } },
     }),
   ]);
 
@@ -48,7 +49,7 @@ export async function getUserStats(userId: string, opts: { range?: StatsRange; n
     setsByActivityExercise.set(activityId, byEx);
     const agg = perActivity.get(activityId) ?? { volumeKg: 0, sets: 0 };
     agg.sets++;
-    if (s.weightKg && s.reps) agg.volumeKg += s.weightKg * s.reps;
+    agg.volumeKg += setVolumeKg({ ...s, drops: parseDrops(s.drops) });
     perActivity.set(activityId, agg);
   }
 

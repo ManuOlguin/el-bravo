@@ -1,10 +1,23 @@
 import { z } from "zod";
+import { MAX_DROPS } from "@/src/lib/sets";
 
 const emptyToNull = (v: unknown) => (v === "" || v === undefined ? null : v);
 const optInt = (min: number, max: number) => z.preprocess(emptyToNull, z.coerce.number().int().min(min).max(max).nullable());
 const optNum = (min: number, max: number) => z.preprocess(emptyToNull, z.coerce.number().min(min).max(max).nullable());
 
-export const setKindSchema = z.enum(["warmup", "normal", "drop", "failure"]);
+export const setKindSchema = z.enum(["warmup", "approach", "normal", "drop", "failure"]);
+
+const needsValue = { message: "Cada serie necesita repeticiones o tiempo", path: ["reps"] };
+const hasValue = (s: { reps: number | null; durationSeconds: number | null }) => s.reps !== null || s.durationSeconds !== null;
+
+/** Una bajada de un dropset ya hecho: con reps o tiempo, igual que la serie. */
+export const dropStepSchema = z
+  .object({
+    reps: optInt(1, 1000).default(null),
+    durationSeconds: optInt(1, 36000).default(null),
+    weightKg: optNum(0, 1000).default(null),
+  })
+  .refine(hasValue, needsValue);
 
 export const setInputSchema = z
   .object({
@@ -14,8 +27,10 @@ export const setInputSchema = z
     weightKg: optNum(0, 1000).default(null),
     restSeconds: optInt(0, 3600).default(null),
     completed: z.boolean().default(true),
+    /** Bajadas de un dropset, después del primer peso. */
+    drops: z.array(dropStepSchema).max(MAX_DROPS, `Máximo ${MAX_DROPS} bajadas`).optional(),
   })
-  .refine((s) => s.reps !== null || s.durationSeconds !== null, { message: "Cada serie necesita repeticiones o tiempo", path: ["reps"] });
+  .refine(hasValue, needsValue);
 
 export const exerciseEntryInputSchema = z.object({
   exerciseId: z.string().min(1, "Elegí un ejercicio"),

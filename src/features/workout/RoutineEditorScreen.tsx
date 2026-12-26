@@ -120,7 +120,7 @@ export function RoutineEditorScreen({
       <section className="space-y-3" aria-label="Ejercicios">
         <h2 className="px-1 text-sm font-bold uppercase tracking-wide text-fg-subtle">Ejercicios</h2>
         {errors.exercises && <p className="px-1 text-xs text-danger">{errors.exercises[0]}</p>}
-        <p className="px-1 text-xs text-fg-subtle">Los valores son objetivos: kg y reps (o segundos) por serie. Tocá el número de serie para marcarla como calentamiento, drop set o al fallo.</p>
+        <p className="px-1 text-xs text-fg-subtle">Los valores son objetivos: kg y reps (o segundos) por serie. Tocá el número de serie para marcarla como calentamiento, aproximación, drop set o al fallo.</p>
         <WorkoutEditor draft={draft} dispatch={dispatch} />
       </section>
 

@@ -1,11 +1,12 @@
 /** Tipos compartidos entre las pantallas (cliente) y las lecturas del servidor de W2-1. */
 import type { ScoringEffect } from "@/src/server/scoring/types";
 import type { BadgeChange } from "@/src/server/badges/types";
+import type { DropStep } from "@/src/lib/sets";
 import type { SetKind } from "./state";
 
 export type CategoryOption = { id: string; slug: string; name: string; usesExercises: boolean };
 
-export type PreviousSet = { kind: SetKind; reps: number | null; durationSeconds: number | null; weightKg: number | null };
+export type PreviousSet = DropStep & { kind: SetKind; drops: DropStep[] };
 
 export type RoutineOption = { id: string; name: string; exerciseCount: number; setCount: number };
 

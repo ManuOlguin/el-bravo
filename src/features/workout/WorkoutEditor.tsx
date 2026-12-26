@@ -10,7 +10,7 @@ import { PlusIcon } from "./icons";
 import { primeRestAudio } from "./rest-alerts";
 import { RestTimer, useRestTimer } from "./RestTimer";
 import { restFor } from "./rest-timer";
-import type { ExerciseDraft, SetDraft, WorkoutAction, WorkoutDraft } from "./state";
+import { isBlank, type ExerciseDraft, type SetDraft, type WorkoutAction, type WorkoutDraft } from "./state";
 
 export type PreviousLoader = (exerciseIds: string[], excludeActivityId?: string | null) => Promise<Record<string, PreviousSetLike[]>>;
 
@@ -74,7 +74,12 @@ export function WorkoutEditor({
           type: "updateSet",
           exerciseKey: ex.key,
           setKey: set.key,
-          patch: { reps: prev.reps, durationSeconds: prev.durationSeconds, weightKg: ex.exercise.tracksWeight ? prev.weightKg : null },
+          patch: {
+            reps: prev.reps,
+            durationSeconds: prev.durationSeconds,
+            weightKg: ex.exercise.tracksWeight ? prev.weightKg : null,
+            ...(set.kind === "drop" && prev.drops?.length && set.drops.every(isBlank) ? { drops: prev.drops } : {}),
+          },
         });
       }
       const now = Date.now();

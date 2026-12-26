@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_DROPS, type DropStep } from "@/src/lib/sets";
 import { setKindSchema } from "./workout";
 import { MAX_ROUTINES_PER_IMPORT } from "@/src/features/routines-share/import-limits";
 import { EQUIPMENT, type ExerciseSummary } from "@/src/features/exercises/types";
@@ -10,6 +11,13 @@ const optInt = (min: number, max: number, msg?: string) =>
 const optNum = (min: number, max: number, msg?: string) =>
   z.preprocess(emptyToNull, z.coerce.number().min(min, msg).max(max).nullable());
 
+/** Bajada objetivo de un dropset: sin valores obligatorios, como la serie. */
+const routineDropSchema = z.object({
+  reps: optInt(1, 1000, "Mínimo 1 repetición").default(null),
+  durationSeconds: optInt(1, 36000, "Mínimo 1 segundo").default(null),
+  weightKg: optNum(0, 1000, "El peso no puede ser negativo").default(null),
+});
+
 /** Serie objetivo de una rutina: todo opcional ("3 series" sin reps fijas también vale). */
 export const routineSetInputSchema = z.object({
   kind: setKindSchema.default("normal"),
@@ -17,6 +25,7 @@ export const routineSetInputSchema = z.object({
   targetDurationSeconds: optInt(1, 36000, "Mínimo 1 segundo").default(null),
   targetWeightKg: optNum(0, 1000, "El peso no puede ser negativo").default(null),
   restSeconds: optInt(0, 3600).default(null),
+  targetDrops: z.array(routineDropSchema).max(MAX_DROPS, `Máximo ${MAX_DROPS} bajadas`).optional(),
 });
 
 export const routineExerciseInputSchema = z.object({
@@ -84,6 +93,7 @@ export type RoutineForEditor = {
       targetDurationSeconds: number | null;
       targetWeightKg: number | null;
       restSeconds: number | null;
+      targetDrops?: DropStep[];
     }[];
   }[];
 };

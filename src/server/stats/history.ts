@@ -1,5 +1,6 @@
 import "server-only";
 import { prisma } from "@/src/lib/db";
+import { parseDrops, setVolumeKg } from "@/src/lib/sets";
 import { getActivityPoints } from "@/src/server/scoring/queries";
 
 /** Ítem del historial del DUEÑO (incluye todo lo propio; nunca se usa para perfiles ajenos). */
@@ -45,7 +46,7 @@ export async function getWorkoutHistory(
       durationMinutes: true,
       activityCategory: { select: { name: true } },
       media: { where: { status: "ready" }, orderBy: [{ position: "asc" }, { uploadedAt: "asc" }], take: 1, select: { url: true, thumbUrl: true } },
-      exercises: { select: { sets: { where: { completed: true }, select: { reps: true, weightKg: true } } } },
+      exercises: { select: { sets: { where: { completed: true }, select: { reps: true, weightKg: true, drops: true } } } },
     },
   });
   const page = rows.slice(0, limit);
@@ -63,7 +64,7 @@ export async function getWorkoutHistory(
         categoryName: r.activityCategory.name,
         durationMinutes: r.durationMinutes,
         sets: sets.length,
-        volumeKg: Math.round(sets.reduce((acc, s) => acc + (s.weightKg && s.reps ? s.weightKg * s.reps : 0), 0) * 10) / 10,
+        volumeKg: Math.round(sets.reduce((acc, s) => acc + setVolumeKg({ ...s, drops: parseDrops(s.drops) }), 0) * 10) / 10,
         thumbUrl: r.media[0] ? (r.media[0].thumbUrl ?? r.media[0].url) : null,
         points: (pointsById.get(r.id) ?? []).map((p) => ({ seasonId: p.seasonId, seasonName: seasonName.get(p.seasonId) ?? "Temporada", points: p.points })),
       };

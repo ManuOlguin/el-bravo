@@ -51,6 +51,7 @@ enum SetKind {
   normal
   drop
   failure
+  approach // al final: sumar un valor al final del ENUM no reescribe la tabla
 }
 
 enum RoutineVisibility {
@@ -501,6 +502,7 @@ model RoutineSet {
   targetReps            Int?
   targetDurationSeconds Int?
   targetWeightKg        Float?
+  targetDrops           Json? // bajadas de un dropset: DropStep[] (src/lib/sets.ts)
   restSeconds           Int?
 
   routineExercise RoutineExercise @relation(fields: [routineExerciseId], references: [id], onDelete: Cascade)
@@ -594,6 +596,7 @@ model ActivitySet {
   reps               Int?
   durationSeconds    Int?
   weightKg           Float?
+  drops              Json? // bajadas de un dropset: DropStep[] (src/lib/sets.ts)
   restSeconds        Int?
   completed          Boolean   @default(true)
   completedAt        DateTime?

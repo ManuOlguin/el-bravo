@@ -555,4 +555,26 @@ describe("copiar rutinas (fase 2)", () => {
       expect((await createRoutines(user.id, [routine("Sola", [bench.id])])).routineIds).toHaveLength(1);
     });
   });
+
+  it("las bajadas de un dropset se guardan, se copian y se actualizan desde un entrenamiento", async () => {
+    const { user, bench, cat } = await fixtures();
+    const drops = [{ reps: 6, durationSeconds: null, weightKg: 60 }];
+    const { routineId } = await createRoutine(user.id, {
+      name: "Drop",
+      exercises: [{ exerciseId: bench.id, restSeconds: 90, notes: null, sets: [
+        { kind: "approach", targetReps: 5, targetDurationSeconds: null, targetWeightKg: 60, restSeconds: null },
+        { kind: "drop", targetReps: 8, targetDurationSeconds: null, targetWeightKg: 80, restSeconds: null, targetDrops: drops },
+      ] }],
+    });
+    const setsOf = async (id: string) => (await getRoutineForEditor(user.id, id)).exercises[0].sets;
+    expect((await setsOf(routineId)).map((s) => [s.kind, s.targetDrops])).toEqual([["approach", []], ["drop", drops]]);
+    const copy = await copyRoutine(user.id, routineId);
+    expect((await setsOf(copy.routineId))[1].targetDrops).toEqual(drops);
+    const done = [{ reps: 5, durationSeconds: null, weightKg: 65 }];
+    await updateRoutineFromWorkout(user.id, routineId, {
+      clientRequestId: "x", activityCategoryId: cat.id, localDate: "2026-12-26", localTime: "18:00", durationMinutes: 40, routineId,
+      exercises: [{ exerciseId: bench.id, notes: null, sets: [{ kind: "drop", reps: 8, durationSeconds: null, weightKg: 82.5, restSeconds: 90, completed: true, drops: done }] }],
+    });
+    expect((await setsOf(routineId))[0].targetDrops).toEqual(done);
+  });
 });

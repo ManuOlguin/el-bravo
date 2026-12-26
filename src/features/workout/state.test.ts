@@ -3,6 +3,7 @@ import type { ExerciseSummary } from "@/src/features/exercises/types";
 import type { RoutineForEditor } from "@/src/schemas/routine";
 import {
   WorkoutDraftError,
+  blankDrop,
   draftFromActivity,
   draftFromRoutine,
   draftSummary,
@@ -13,6 +14,7 @@ import {
   toActivityInput,
   toRoutineInput,
   workoutReducer,
+  type SetDraft,
   type WorkoutAction,
   type WorkoutDraft,
 } from "./state";
@@ -344,5 +346,64 @@ describe("draftFromActivity", () => {
     expect(d).toMatchObject({ mode: "log", activityCategoryId: "cat", localTime: "07:15", durationMinutes: 50, notes: "bien" });
     expect(d.exercises[0].restSeconds).toBe(60);
     expect(d.exercises[0].sets[0]).toMatchObject({ reps: 10, weightKg: 40, completed: true });
+  });
+});
+
+describe("dropsets", () => {
+  const drop = (reps: number | null, weightKg: number | null) => ({ reps, durationSeconds: null, weightKg });
+  const first = (d: WorkoutDraft) => d.exercises[0].sets[0];
+  const patch = (d: WorkoutDraft, p: Partial<SetDraft>) => run(d, { type: "updateSet", exerciseKey: d.exercises[0].key, setKey: first(d).key, patch: p });
+  const ready = (d: WorkoutDraft): WorkoutDraft => ({ ...d, activityCategoryId: "c", durationMinutes: 30 });
+
+  it("pasar a drop agrega una bajada vacía; pasar a otro tipo no pierde las cargadas", () => {
+    let d = patch(withBench("live"), { kind: "drop" });
+    expect(first(d).drops).toEqual([blankDrop()]);
+    d = patch(d, { drops: [drop(6, 60)] });
+    d = patch(patch(d, { kind: "failure" }), { kind: "drop" });
+    expect(first(d).drops).toEqual([drop(6, 60)]);
+  });
+
+  it("guarda las bajadas solo si es drop, sin las vacías, y suman al volumen", () => {
+    const d = ready(patch(withBench("live"), { kind: "drop", reps: 8, weightKg: 80, completed: true, drops: [drop(6, 60), blankDrop()] }));
+    expect(toActivityInput(d).exercises[0].sets[0].drops).toEqual([drop(6, 60)]);
+    expect(draftSummary(d)).toMatchObject({ setsDone: 1, volumeKg: 1000 });
+    expect(inputSummary(toActivityInput(d))).toMatchObject({ sets: 1, volumeKg: 1000 });
+    const failure = patch(d, { kind: "failure" });
+    expect(toActivityInput(failure).exercises[0].sets[0].drops).toBeUndefined();
+    expect(draftSummary(failure).volumeKg).toBe(640);
+  });
+
+  it("una bajada con peso y sin reps es un error, no se descarta en silencio", () => {
+    const d = ready(patch(withBench("live"), { kind: "drop", reps: 8, weightKg: 80, completed: true, drops: [drop(null, 60)] }));
+    expect(() => toActivityInput(d)).toThrow("Cada serie necesita repeticiones o tiempo");
+  });
+
+  it("con el primer peso vacío y bajadas cargadas también es un error", () => {
+    const d = ready(patch(withBench("live"), { kind: "drop", completed: true, drops: [drop(6, 60)] }));
+    expect(() => toActivityInput(d)).toThrow("Cada serie necesita repeticiones o tiempo");
+  });
+
+  it("tildar un drop vacío copia las bajadas del anterior, pero no pisa las cargadas", () => {
+    const base = withBench("live");
+    const [a, b] = base.exercises[0].sets;
+    const key = base.exercises[0].key;
+    const set = (setKey: string, p: Partial<SetDraft>): WorkoutAction => ({ type: "updateSet", exerciseKey: key, setKey, patch: p });
+    const toggle: WorkoutAction = { type: "toggleSetDone", exerciseKey: key, setKey: b.key, nowMs: 1 };
+    const d = run(base, set(a.key, { kind: "drop", reps: 8, weightKg: 80, drops: [drop(6, 60)] }), set(b.key, { kind: "drop" }));
+    expect(run(d, toggle).exercises[0].sets[1]).toMatchObject({ reps: 8, weightKg: 80, drops: [drop(6, 60)] });
+    expect(run(d, set(b.key, { drops: [drop(5, 50)] }), toggle).exercises[0].sets[1].drops).toEqual([drop(5, 50)]);
+  });
+
+  it("la rutina guarda y carga las bajadas como objetivo; sin peso si el ejercicio no lo usa", () => {
+    const d = { ...patch(withBench("plan"), { kind: "drop", reps: 8, weightKg: 80, drops: [drop(6, 60), blankDrop()] }), routineName: "Pecho" };
+    expect(toRoutineInput(d).exercises[0].sets[0].targetDrops).toEqual([drop(6, 60), blankDrop()]);
+    const routine = (exercise: ExerciseSummary): RoutineForEditor => ({
+      id: "r", name: "Pecho", notes: null,
+      exercises: [{ exercise, restSeconds: 90, notes: null, sets: [
+        { kind: "drop", targetReps: 8, targetDurationSeconds: null, targetWeightKg: 80, restSeconds: null, targetDrops: [drop(6, 60)] },
+      ] }],
+    });
+    expect(first(draftFromRoutine(routine(bench), "live", NOW)).drops).toEqual([drop(6, 60)]);
+    expect(first(draftFromRoutine(routine(pullup), "live", NOW)).drops).toEqual([drop(6, null)]);
   });
 });
