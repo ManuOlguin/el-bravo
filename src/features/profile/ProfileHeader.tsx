@@ -27,20 +27,23 @@ export function ProfileHeader({ profile, isOwner, viewerTz }: { profile: PublicP
         </Link>
       </nav>
 
-      <div className="flex w-full max-w-xs gap-2">
-        {isOwner ? (
-          <>
-            <LinkButton href="/settings/profile" variant="secondary" fullWidth>
-              Editar perfil
-            </LinkButton>
-            <LinkButton href="/u" variant="secondary" fullWidth>
-              Buscar personas
-            </LinkButton>
-          </>
-        ) : (
+      {isOwner ? (
+        <div className="grid w-full max-w-xs grid-cols-2 gap-2">
+          <LinkButton href="/settings/profile" variant="secondary" fullWidth>
+            Editar perfil
+          </LinkButton>
+          <LinkButton href="/settings" variant="secondary" fullWidth>
+            Ajustes
+          </LinkButton>
+          <LinkButton href="/u" variant="secondary" fullWidth className="col-span-2">
+            Buscar personas
+          </LinkButton>
+        </div>
+      ) : (
+        <div className="flex w-full max-w-xs gap-2">
           <FollowButton userId={user.id} userName={user.name} isFollowing={relation.isFollowing} followsMe={relation.followsMe} fullWidth />
-        )}
-      </div>
+        </div>
+      )}
     </header>
   );
 }
