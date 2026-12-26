@@ -207,6 +207,7 @@ export function LiveWorkoutScreen({ routine, categories, tz }: { routine: Routin
   useScrollLock();
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage no existe en el servidor: se lee al montar
     setStored(readDraft(key));
   }, [key]);
 

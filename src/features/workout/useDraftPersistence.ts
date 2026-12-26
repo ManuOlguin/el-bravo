@@ -70,7 +70,7 @@ export function useDraftPersistence(key: string, draft: WorkoutDraft, enabled: b
   const [saved, setSaved] = useState<{ draft: WorkoutDraft; savedAt: number } | null | undefined>(undefined);
 
   useEffect(() => {
-    // Lectura de localStorage después de montar (no existe en el servidor).
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage no existe en el servidor: se lee al montar
     setSaved(readDraft(key));
   }, [key]);
 

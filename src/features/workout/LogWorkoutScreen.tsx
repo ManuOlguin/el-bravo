@@ -96,6 +96,7 @@ export function LogWorkoutScreen({
     restored.current = true;
     if (!stored || !isDraftDirty(stored.draft) || stored.draft.mode !== "log") return;
     dispatch({ type: "replace", draft: stored.draft });
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- restaura una sola vez el borrador de localStorage, leído después de montar
     if (stored.draft.exercises.length > 0) setShowExercises(true);
     setTimeTouched(true);
     toast.info("Recuperamos el entrenamiento que tenías sin guardar", {
@@ -117,6 +118,7 @@ export function LogWorkoutScreen({
   const setDuration = (v: number | null) => {
     dispatch({ type: "setField", field: "durationMinutes", value: v });
     if (!timeTouched && kind === "create") {
+      // eslint-disable-next-line react-hooks/purity -- corre al tocar la duración, no al renderizar
       const start = defaultStart(Date.now(), v, tz);
       dispatch({ type: "setField", field: "localDate", value: start.localDate });
       dispatch({ type: "setField", field: "localTime", value: start.localTime });

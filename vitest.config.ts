@@ -24,10 +24,11 @@ export default defineConfig({
           environment: "node",
           globalSetup: ["tests/setup/global-setup.ts"],
           setupFiles: ["tests/setup/env.ts"],
-          // Un solo proceso: los archivos comparten la DB de test y corren en serie.
-          // (`fileParallelism` no es válido por proyecto en Vitest 3.)
+          // Un solo worker: los archivos comparten la DB de test y corren en serie.
           pool: "forks",
-          poolOptions: { forks: { singleFork: true } },
+          maxWorkers: 1,
+          // Vitest exige otro grupo si un proyecto cambia `maxWorkers`: corre después de los unitarios.
+          sequence: { groupOrder: 1 },
           testTimeout: 20000,
         },
       },

@@ -6,7 +6,10 @@ const nextConfig: NextConfig = {
   // fijar la raíz evita que Turbopack infiera la equivocada.
   turbopack: { root: path.resolve(__dirname) },
   poweredByHeader: false,
+  // `next dev` escribe un AGENTS.md en la raíz del repo si no se apaga.
+  agentRules: false,
   experimental: {
+    agentUpgrade: false,
     // Límite subido para /routines/import (fase 3b): hasta 4 MB de fotos/PDF; Vercel corta en 4,5 MB.
     // Aplica a TODAS las acciones y Next lee el body antes de correrlas (requireUser no lo protege):
     // proxy.ts devuelve 413 a las que superen 1 MiB fuera de /routines/import.
