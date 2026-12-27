@@ -152,10 +152,21 @@ async function assertExercisesVisible(tx: Tx, userId: string, input: RoutineInpu
   if (found !== ids.length) throw new RoutineError("Alguno de los ejercicios ya no existe. Recargá y probá de nuevo.");
 }
 
-async function writeExercises(tx: Tx, routineId: string, input: RoutineInput) {
+/** Ids que ya tenía la rutina: ejercicio de la rutina → qué ejercicio es y los ids de sus series. */
+type KeptIds = Map<string, { exerciseId: string; setIds: Set<string> }>;
+
+/**
+ * `kept`: al editar, los ids que se pueden conservar (de ellos cuelga el historial). Cada uno se usa una sola vez
+ * y solo si el ejercicio no cambió; sin `kept` (crear, copiar) todos los ids son nuevos.
+ */
+async function writeExercises(tx: Tx, routineId: string, input: RoutineInput, kept: KeptIds = new Map()) {
   for (const [position, e] of input.exercises.entries()) {
+    const prior = e.id ? kept.get(e.id) : undefined;
+    const same = prior?.exerciseId === e.exerciseId ? prior : undefined;
+    if (same) kept.delete(e.id!);
     await tx.routineExercise.create({
       data: {
+        id: same ? e.id! : undefined,
         routineId,
         exerciseId: e.exerciseId,
         position,
@@ -163,6 +174,7 @@ async function writeExercises(tx: Tx, routineId: string, input: RoutineInput) {
         notes: e.notes ?? null,
         sets: {
           create: e.sets.map((s, i) => ({
+            id: s.id && same?.setIds.delete(s.id) ? s.id : undefined,
             position: i,
             kind: s.kind,
             targetReps: s.targetReps,
@@ -221,12 +233,14 @@ export async function updateRoutine(userId: string, routineId: string, raw: Rout
     await assertOwner(tx, userId, routineId);
     const input = await resolvePendingExercises(tx, userId, parsed);
     await assertExercisesVisible(tx, userId, input);
+    const current = await tx.routineExercise.findMany({ where: { routineId }, select: { id: true, exerciseId: true, sets: { select: { id: true } } } });
+    const kept: KeptIds = new Map(current.map((e) => [e.id, { exerciseId: e.exerciseId, setIds: new Set(e.sets.map((s) => s.id)) }]));
     await tx.routineExercise.deleteMany({ where: { routineId } });
     await tx.routine.update({
       where: { id: routineId },
       data: { name: input.name, notes: input.notes ?? null, ...(input.visibility ? { visibility: input.visibility } : {}) },
     });
-    await writeExercises(tx, routineId, input);
+    await writeExercises(tx, routineId, input, kept);
   });
 }
 
@@ -370,10 +384,12 @@ function toRoutineForEditor(r: RoutineEditorRow): RoutineForEditor {
     visibility: r.visibility,
     copiedFromUserName: r.copiedFromUserName,
     exercises: r.exercises.map((re) => ({
+      id: re.id,
       exercise: toExerciseSummary(re.exercise),
       restSeconds: re.restSeconds,
       notes: re.notes,
       sets: re.sets.map((s) => ({
+        id: s.id,
         kind: s.kind,
         targetReps: s.targetReps,
         targetDurationSeconds: s.targetDurationSeconds,
@@ -494,11 +510,15 @@ export async function listPublicRoutines(ownerId: string): Promise<RoutineSummar
 
 /**
  * "Actualizar la rutina con estos valores": las series hechas pasan a ser los objetivos.
- * Conserva nombre y notas de la rutina; si todas las series de un ejercicio tienen el mismo descanso,
+ * Conserva nombre y notas de la rutina y de cada ejercicio (las del entrenamiento son de ese día) y sus ids, para no
+ * perder el historial; si todas las series de un ejercicio tienen el mismo descanso,
  * queda como descanso del ejercicio.
  */
 export async function updateRoutineFromWorkout(userId: string, routineId: string, activity: ActivityInput): Promise<void> {
-  const current = await prisma.routine.findUnique({ where: { id: routineId }, select: { userId: true, name: true, notes: true } });
+  const current = await prisma.routine.findUnique({
+    where: { id: routineId },
+    select: { userId: true, name: true, notes: true, exercises: { orderBy: { position: "asc" }, select: { id: true, exerciseId: true, notes: true } } },
+  });
   if (!current || current.userId !== userId) throw new AuthError("NOT_FOUND");
   const exercises = activity.exercises.filter((e) => e.sets.length > 0);
   if (exercises.length === 0) throw new RoutineError("El entrenamiento no tiene series para copiar a la rutina.");
@@ -508,11 +528,14 @@ export async function updateRoutineFromWorkout(userId: string, routineId: string
     exercises: exercises.map((e) => {
       const rests = e.sets.map((s) => s.restSeconds ?? null);
       const shared = rests.every((r) => r === rests[0]);
+      const own = current.exercises.find((r) => r.id === e.routineExerciseId) ?? current.exercises.find((r) => r.exerciseId === e.exerciseId);
       return {
+        id: own?.id,
         exerciseId: e.exerciseId,
-        notes: e.notes ?? null,
+        notes: own?.notes ?? null,
         restSeconds: shared ? rests[0] : null,
         sets: e.sets.map((s) => ({
+          id: s.routineSetId,
           kind: s.kind,
           targetReps: s.reps,
           targetDurationSeconds: s.durationSeconds,

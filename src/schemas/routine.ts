@@ -18,8 +18,12 @@ const routineDropSchema = z.object({
   weightKg: optNum(0, 1000, "El peso no puede ser negativo").default(null),
 });
 
+/** Id que ya tenía en esta rutina: así conserva su historial. El servidor ignora los que no son de la rutina. */
+const keptId = z.string().max(64).nullable().optional();
+
 /** Serie objetivo de una rutina: todo opcional ("3 series" sin reps fijas también vale). */
 export const routineSetInputSchema = z.object({
+  id: keptId,
   kind: setKindSchema.default("normal"),
   targetReps: optInt(1, 1000, "Mínimo 1 repetición").default(null),
   targetDurationSeconds: optInt(1, 36000, "Mínimo 1 segundo").default(null),
@@ -29,6 +33,7 @@ export const routineSetInputSchema = z.object({
 });
 
 export const routineExerciseInputSchema = z.object({
+  id: keptId,
   exerciseId: z.string().min(1, "Elegí un ejercicio"),
   restSeconds: optInt(0, 3600).default(null),
   notes: z.string().trim().max(500).optional().nullable(),
@@ -84,10 +89,13 @@ export type RoutineForEditor = {
   visibility?: RoutineVisibility;
   copiedFromUserName?: string | null;
   exercises: {
+    /** Ids (acá y en las series): los llena el server; los borradores de importar no los tienen. */
+    id?: string;
     exercise: ExerciseSummary;
     restSeconds: number | null;
     notes: string | null;
     sets: {
+      id?: string;
       kind: z.infer<typeof setKindSchema>;
       targetReps: number | null;
       targetDurationSeconds: number | null;

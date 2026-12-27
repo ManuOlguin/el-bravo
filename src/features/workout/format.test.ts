@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { formatKg, formatSeconds, formatVolume, nextKind, restLabel, setLabels, setText } from "./format";
+import { formatKg, formatSeconds, formatVolume, nextKind, restLabel, restSummary, setLabels, setText, shortDate } from "./format";
 
 describe("format", () => {
   it("numera solo las series normales y usa W/D/F para las especiales", () => {
@@ -31,5 +31,18 @@ describe("format", () => {
     expect(setLabels([{ kind: "approach" }, { kind: "normal" }, { kind: "drop" }])).toEqual(["A", "1", "D"]);
     expect((["normal", "warmup", "approach", "drop", "failure"] as const).map(nextKind)).toEqual(["warmup", "approach", "drop", "failure", "normal"]);
     expect(setText({ reps: 8, durationSeconds: null, weightKg: 80, drops: [{ reps: 6, durationSeconds: null, weightKg: 60 }] })).toBe("80×8 → 60×6");
+  });
+});
+
+describe("fechas y descanso", () => {
+  it("fecha corta, con el año solo si no es el actual", () => {
+    expect(shortDate("2026-12-08", "2026-12-26")).toBe("8 dic");
+    expect(shortDate("2025-01-31", "2026-12-26")).toBe("31 ene 2025");
+  });
+  it("sin descanso definido muestra el que se va a usar; 0 es sin descanso", () => {
+    expect(restSummary(null, "live")).toBe("Descanso 1:30");
+    expect(restSummary(null, "log")).toBe("Descanso sin definir");
+    expect(restSummary(0, "live")).toBe("Sin descanso");
+    expect(restSummary(60, "plan")).toBe("Descanso 1 min");
   });
 });

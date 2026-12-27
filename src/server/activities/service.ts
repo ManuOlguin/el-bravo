@@ -33,14 +33,27 @@ async function assertRoutineOwner(tx: Tx, userId: string, routineId: string | nu
   if (r.userId !== userId) throw new AuthError("FORBIDDEN");
 }
 
-async function writeExercises(tx: Tx, activityId: string, exercises: ActivityInput["exercises"]) {
+/** Ejercicios y series de la rutina a los que se puede enlazar este entrenamiento. */
+async function routineLinks(tx: Tx, routineId: string | null | undefined) {
+  const rows = routineId
+    ? await tx.routineExercise.findMany({ where: { routineId }, select: { id: true, exerciseId: true, sets: { select: { id: true } } } })
+    : [];
+  return new Map(rows.map((r) => [r.id, { exerciseId: r.exerciseId, setIds: new Set(r.sets.map((s) => s.id)) }]));
+}
+
+async function writeExercises(tx: Tx, activityId: string, { exercises, routineId }: Pick<ActivityInput, "exercises" | "routineId">) {
+  const links = await routineLinks(tx, exercises.some((e) => e.routineExerciseId) ? routineId : null);
   for (const [position, ex] of exercises.entries()) {
+    // Un enlace que no es de esta rutina, o de otro ejercicio, se guarda vacío: solo se pierde el historial de esa serie.
+    const found = ex.routineExerciseId ? links.get(ex.routineExerciseId) : undefined;
+    const link = found?.exerciseId === ex.exerciseId ? found : undefined;
     await tx.activityExercise.create({
       data: {
         activityId,
         exerciseId: ex.exerciseId,
         position,
         notes: ex.notes ?? null,
+        routineExerciseId: link ? ex.routineExerciseId : null,
         sets: {
           create: ex.sets.map((s, i) => ({
             position: i,
@@ -51,6 +64,7 @@ async function writeExercises(tx: Tx, activityId: string, exercises: ActivityInp
             drops: s.kind === "drop" && s.drops?.length ? s.drops : undefined, // undefined = NULL en la base
             restSeconds: s.restSeconds,
             completed: s.completed,
+            routineSetId: s.routineSetId && link?.setIds.has(s.routineSetId) ? s.routineSetId : null,
           })),
         },
       },
@@ -97,7 +111,7 @@ export async function createActivity(
         },
         select: snapshotSelect,
       });
-      await writeExercises(tx, a.id, input.exercises);
+      await writeExercises(tx, a.id, input);
       return a;
     });
   } catch (e) {
@@ -141,7 +155,7 @@ export async function updateActivity(
       },
       select: snapshotSelect,
     });
-    await writeExercises(tx, activityId, input.exercises);
+    await writeExercises(tx, activityId, input);
     return a;
   });
   return { effects: await runActivityEffects({ userId, before, after }) };
@@ -175,6 +189,7 @@ export async function getActivityForEdit(userId: string, activityId: string): Pr
     exercises: a.exercises.map((e) => ({
       exerciseId: e.exerciseId,
       notes: e.notes,
+      routineExerciseId: e.routineExerciseId,
       sets: e.sets.map((s) => ({
         kind: s.kind,
         reps: s.reps,
@@ -183,6 +198,7 @@ export async function getActivityForEdit(userId: string, activityId: string): Pr
         drops: parseDrops(s.drops),
         restSeconds: s.restSeconds,
         completed: s.completed,
+        routineSetId: s.routineSetId,
       })),
     })),
   };

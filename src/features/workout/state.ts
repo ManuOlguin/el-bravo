@@ -25,9 +25,22 @@ export type SetDraft = {
   restSeconds: number | null;
   completed: boolean;
   completedAt: number | null;
+  /** Serie de la rutina a la que corresponde (de ahí sale su historial); `null` si se agregó en el momento. */
+  routineSetId: string | null;
 };
 
-export type ExerciseDraft = { key: string; exercise: ExerciseSummary; notes: string; restSeconds: number | null; sets: SetDraft[] };
+export type ExerciseDraft = {
+  key: string;
+  exercise: ExerciseSummary;
+  /** En `plan`, la nota general del ejercicio en la rutina; en `live` y `log`, la nota de ese día. */
+  notes: string;
+  /** Nota general de la rutina, solo para mostrarla al entrenar. */
+  baseNotes: string | null;
+  /** Ejercicio de la rutina al que corresponde; `null` si se agregó o se reemplazó. */
+  routineExerciseId: string | null;
+  restSeconds: number | null;
+  sets: SetDraft[];
+};
 
 export type WorkoutMode = "plan" | "log" | "live";
 
@@ -96,6 +109,7 @@ const emptySet = (exercise: ExerciseSummary, completed: boolean): SetDraft => ({
   restSeconds: null,
   completed,
   completedAt: null,
+  routineSetId: null,
 });
 
 export const isBlank = (s: DropStep) => s.reps === null && s.durationSeconds === null && s.weightKg === null;
@@ -124,7 +138,9 @@ function exerciseFromRoutine(r: RoutineForEditor["exercises"][number], mode: Wor
   return {
     key: genId(),
     exercise: r.exercise,
-    notes: r.notes ?? "",
+    notes: mode === "plan" ? (r.notes ?? "") : "",
+    baseNotes: mode === "plan" ? null : r.notes,
+    routineExerciseId: r.id ?? null,
     restSeconds: r.restSeconds,
     sets: r.sets.map((t) => ({
       key: genId(),
@@ -136,6 +152,7 @@ function exerciseFromRoutine(r: RoutineForEditor["exercises"][number], mode: Wor
       restSeconds: t.restSeconds,
       completed: setsStartCompleted(mode),
       completedAt: null,
+      routineSetId: t.id ?? null,
     })),
   };
 }
@@ -149,6 +166,8 @@ export function workoutReducer(s: WorkoutDraft, a: WorkoutAction): WorkoutDraft 
         key: genId(),
         exercise,
         notes: "",
+        baseNotes: null,
+        routineExerciseId: null,
         restSeconds: a.defaultRest ?? DEFAULT_REST_SECONDS,
         sets: Array.from({ length: exercise.measureType === "duration" ? 1 : 3 }, () => emptySet(exercise, setsStartCompleted(s.mode))),
       }));
@@ -170,8 +189,12 @@ export function workoutReducer(s: WorkoutDraft, a: WorkoutAction): WorkoutDraft 
         return {
           ...e,
           exercise: a.exercise,
+          // Es otro ejercicio: empieza sin historial ni nota general.
+          baseNotes: null,
+          routineExerciseId: null,
           sets: e.sets.map((set) => ({
             ...set,
+            routineSetId: null,
             weightKg: a.exercise.tracksWeight ? set.weightKg : null,
             drops: a.exercise.tracksWeight ? set.drops : set.drops.map((d) => ({ ...d, weightKg: null })),
             durationSeconds: toDuration && set.durationSeconds === null ? DEFAULT_DURATION_SET_SECONDS : set.durationSeconds,
@@ -184,7 +207,7 @@ export function workoutReducer(s: WorkoutDraft, a: WorkoutAction): WorkoutDraft 
       return mapExercise(s, a.exerciseKey, (e) => {
         const last = e.sets.at(-1);
         const next: SetDraft = last
-          ? { ...last, key: genId(), completed: setsStartCompleted(s.mode), completedAt: null }
+          ? { ...last, key: genId(), completed: setsStartCompleted(s.mode), completedAt: null, routineSetId: null }
           : emptySet(e.exercise, setsStartCompleted(s.mode));
         return { ...e, sets: [...e.sets, next] };
       });
@@ -285,6 +308,8 @@ export function draftFromActivity(input: ActivityInput & { id: string }, exercis
           key: genId(),
           exercise,
           notes: e.notes ?? "",
+          baseNotes: null,
+          routineExerciseId: e.routineExerciseId ?? null,
           restSeconds: shared,
           sets: e.sets.map((s) => ({
             key: genId(),
@@ -296,6 +321,7 @@ export function draftFromActivity(input: ActivityInput & { id: string }, exercis
             restSeconds: shared === null ? s.restSeconds : null,
             completed: true,
             completedAt: null,
+            routineSetId: s.routineSetId ?? null,
           })),
         },
       ];
@@ -341,6 +367,7 @@ export function toActivityInput(d: WorkoutDraft): ActivityInput {
   const exercises = d.exercises
     .map((e) => ({
       exerciseId: e.exercise.id,
+      routineExerciseId: e.routineExerciseId,
       notes: e.notes.trim() || null,
       sets: e.sets
         .filter((s) => (d.mode === "live" ? s.completed : true) && !isEmptySet(s))
@@ -352,6 +379,7 @@ export function toActivityInput(d: WorkoutDraft): ActivityInput {
           drops: dropsOf(e, s, false),
           restSeconds: restOf(e, s),
           completed: true,
+          routineSetId: s.routineSetId,
         })),
     }))
     .filter((e) => e.sets.length > 0);
@@ -375,10 +403,12 @@ export function toRoutineInput(d: WorkoutDraft): RoutineInput {
     name: d.routineName,
     notes: d.notes.trim() || null,
     exercises: d.exercises.map((e) => ({
+      id: e.routineExerciseId,
       exerciseId: e.exercise.id,
       restSeconds: e.restSeconds,
       notes: e.notes.trim() || null,
       sets: e.sets.map((s) => ({
+        id: s.routineSetId,
         kind: s.kind,
         targetReps: s.reps,
         targetDurationSeconds: s.durationSeconds,

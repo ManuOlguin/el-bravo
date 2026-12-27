@@ -19,8 +19,9 @@ import {
   type CategoryOption,
   type PreviousSet,
 } from "@/src/features/workout/server/queries";
+import { getRoutineSetHistory } from "@/src/features/workout/server/history";
 import { getWorkoutCelebration } from "@/src/features/workout/server/celebration";
-import type { Celebration } from "@/src/features/workout/types";
+import type { Celebration, SetHistoryEntry } from "@/src/features/workout/types";
 
 const idSchema = z.string().min(1).max(64);
 
@@ -128,5 +129,15 @@ export async function getLastPerformanceAction(
     if (!ids.success) return fail("Datos inválidos");
     const exclude = excludeActivityId ? idSchema.safeParse(excludeActivityId) : null;
     return ok(await getLastPerformance(user.id, ids.data, exclude?.success ? exclude.data : null));
+  });
+}
+
+/** Botón de historial de una serie de la rutina. */
+export async function getRoutineSetHistoryAction(routineSetId: string): Promise<ActionResult<SetHistoryEntry[]>> {
+  return runAction(async () => {
+    const user = await requireUser();
+    const id = idSchema.safeParse(routineSetId);
+    if (!id.success) return fail("Datos inválidos");
+    return ok(await getRoutineSetHistory(user.id, id.data));
   });
 }

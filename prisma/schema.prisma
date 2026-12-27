@@ -578,7 +578,9 @@ model ActivityExercise {
   activityId String
   exerciseId String
   position   Int
-  notes      String? @db.Text
+  notes      String? @db.Text // nota de ese día (las generales están en RoutineExercise.notes)
+  /// RoutineExercise.id, sin FK a propósito: `updateRoutine` borra y recrea con el mismo id, y un SET NULL cortaría el historial.
+  routineExerciseId String?
 
   activity Activity      @relation(fields: [activityId], references: [id], onDelete: Cascade)
   exercise Exercise      @relation(fields: [exerciseId], references: [id], onDelete: Restrict)
@@ -586,6 +588,7 @@ model ActivityExercise {
 
   @@unique([activityId, position])
   @@index([exerciseId])
+  @@index([routineExerciseId])
 }
 
 model ActivitySet {
@@ -600,10 +603,13 @@ model ActivitySet {
   restSeconds        Int?
   completed          Boolean   @default(true)
   completedAt        DateTime?
+  /// RoutineSet.id, sin FK (ídem `ActivityExercise.routineExerciseId`).
+  routineSetId       String?
 
   activityExercise ActivityExercise @relation(fields: [activityExerciseId], references: [id], onDelete: Cascade)
 
   @@unique([activityExerciseId, position])
+  @@index([routineSetId])
 }
 
 model ActivityMedia {

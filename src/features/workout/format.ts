@@ -1,6 +1,8 @@
 /** Formatos y etiquetas del editor de series (puros, es-AR). */
 import type { DropStep } from "@/src/lib/sets";
-import type { SetKind } from "./state";
+import { localDateOf } from "@/src/lib/time";
+import { DEFAULT_REST } from "./rest-timer";
+import type { SetKind, WorkoutMode } from "./state";
 
 export type PreviousSetLike = DropStep & { drops?: DropStep[] };
 
@@ -56,6 +58,24 @@ export function restLabel(s: number | null): string {
   if (s === 0) return "Sin descanso";
   return `Descanso: ${formatSeconds(s)}`;
 }
+
+/** Descanso de un ejercicio en su encabezado. Sin definir, al entrenar se usa el de por defecto (`restFor`). */
+export function restSummary(s: number | null, mode: WorkoutMode): string {
+  if (s === 0) return "Sin descanso";
+  if (s === null && mode === "log") return "Descanso sin definir";
+  // "1:30" ya se entiende sin "min", y en el encabezado del celular no sobra lugar.
+  return `Descanso ${formatSeconds(s ?? DEFAULT_REST).replace(/(:\d\d) min$/, "$1")}`;
+}
+
+const MONTHS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+/** "8 dic", y con el año si no es el de `today`. Recibe fechas locales "YYYY-MM-DD": sin zonas horarias de por medio. */
+export function shortDate(localDate: string, today: string): string {
+  const [y, m, d] = localDate.split("-");
+  return `${Number(d)} ${MONTHS[Number(m) - 1]}${y === today.slice(0, 4) ? "" : ` ${y}`}`;
+}
+
+/** Hoy en la zona del dispositivo, "YYYY-MM-DD". Solo en el cliente. */
+export const todayLocalDate = () => localDateOf(new Date(), Intl.DateTimeFormat().resolvedOptions().timeZone);
 
 /** El motor dice "Sumó al tiempo del día"; en la UI se lee mejor en segunda persona. */
 export function displayReason(reason: string | null): string | null {

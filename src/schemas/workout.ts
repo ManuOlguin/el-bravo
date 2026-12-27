@@ -19,6 +19,9 @@ export const dropStepSchema = z
   })
   .refine(hasValue, needsValue);
 
+/** Serie o ejercicio de la rutina al que corresponde. El servidor descarta los que no son de la rutina del entrenamiento. */
+const routineLink = z.string().max(64).nullable().optional();
+
 export const setInputSchema = z
   .object({
     kind: setKindSchema.default("normal"),
@@ -27,12 +30,14 @@ export const setInputSchema = z
     weightKg: optNum(0, 1000).default(null),
     restSeconds: optInt(0, 3600).default(null),
     completed: z.boolean().default(true),
+    routineSetId: routineLink,
     /** Bajadas de un dropset, después del primer peso. */
     drops: z.array(dropStepSchema).max(MAX_DROPS, `Máximo ${MAX_DROPS} bajadas`).optional(),
   })
   .refine(hasValue, needsValue);
 
 export const exerciseEntryInputSchema = z.object({
+  routineExerciseId: routineLink,
   exerciseId: z.string().min(1, "Elegí un ejercicio"),
   notes: z.string().trim().max(500).optional().nullable(),
   sets: z.array(setInputSchema).min(1, "Agregá al menos una serie").max(30),

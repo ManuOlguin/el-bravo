@@ -177,7 +177,7 @@ describe("loadRoutine", () => {
     expect(d.routineName).toBe("Pecho");
     expect(d.exercises.map((e) => e.exercise.id)).toEqual(["ex-plank", "ex-bench"]);
     expect(d.exercises[1].sets.map((s) => s.weightKg)).toEqual([40, 45, 50]);
-    expect(d.exercises[1]).toMatchObject({ restSeconds: 120, notes: "codos a 45°" });
+    expect(d.exercises[1]).toMatchObject({ restSeconds: 120, notes: "", baseNotes: "codos a 45°" });
     expect(d.exercises[0].sets[0].durationSeconds).toBe(45);
     expect(d.exercises[1].sets.every((s) => !s.completed)).toBe(true);
   });
@@ -405,5 +405,38 @@ describe("dropsets", () => {
     });
     expect(first(draftFromRoutine(routine(bench), "live", NOW)).drops).toEqual([drop(6, 60)]);
     expect(first(draftFromRoutine(routine(pullup), "live", NOW)).drops).toEqual([drop(6, null)]);
+  });
+});
+
+describe("enlaces con la rutina y notas", () => {
+  const target = { kind: "normal" as const, targetReps: 8, targetDurationSeconds: null, targetWeightKg: 40, restSeconds: null };
+  const linked: RoutineForEditor = {
+    id: "r", name: "Pecho", notes: null,
+    exercises: [{ id: "re1", exercise: bench, restSeconds: 90, notes: "Agarre ancho", sets: [{ ...target, id: "rs1" }, { ...target, id: "rs2" }] }],
+  };
+
+  it("al entrenar, la nota base va aparte y la del día arranca vacía", () => {
+    const d = draftFromRoutine(linked, "live", NOW);
+    expect(d.exercises[0]).toMatchObject({ routineExerciseId: "re1", baseNotes: "Agarre ancho", notes: "" });
+    const input = toActivityInput({ ...d, activityCategoryId: "c", durationMinutes: 30, exercises: d.exercises.map((e) => ({ ...e, sets: e.sets.map((s) => ({ ...s, completed: true })) })) });
+    expect(input.exercises[0]).toMatchObject({ routineExerciseId: "re1", notes: null });
+    expect(input.exercises[0].sets.map((s) => s.routineSetId)).toEqual(["rs1", "rs2"]);
+  });
+
+  it("al editar la rutina, la nota es la base y los ids vuelven al servidor", () => {
+    const d = draftFromRoutine(linked, "plan", NOW);
+    expect(d.exercises[0]).toMatchObject({ notes: "Agarre ancho", baseNotes: null });
+    const out = toRoutineInput(d).exercises[0];
+    expect([out.id, ...out.sets.map((s) => s.id)]).toEqual(["re1", "rs1", "rs2"]);
+  });
+
+  it("una serie agregada no hereda el id; reemplazar el ejercicio corta todos", () => {
+    const d = draftFromRoutine(linked, "live", NOW);
+    const key = d.exercises[0].key;
+    const added = run(d, { type: "addSet", exerciseKey: key });
+    expect(added.exercises[0].sets.map((s) => s.routineSetId)).toEqual(["rs1", "rs2", null]);
+    const [e] = run(added, { type: "replaceExercise", key, exercise: pullup }).exercises;
+    expect(e).toMatchObject({ routineExerciseId: null, baseNotes: null });
+    expect(e.sets.every((s) => s.routineSetId === null)).toBe(true);
   });
 });

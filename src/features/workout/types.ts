@@ -8,6 +8,15 @@ export type CategoryOption = { id: string; slug: string; name: string; usesExerc
 
 export type PreviousSet = DropStep & { kind: SetKind; drops: DropStep[] };
 
+/** Una vez que se hizo una serie de una rutina. */
+export type SetHistoryEntry = PreviousSet & { activityId: string; localDate: string };
+
+/** Nota que dejó el usuario en un ejercicio al entrenar. */
+export type NoteEntry = { activityId: string; localDate: string; note: string };
+
+/** `RoutineExercise.id` → sus notas, la más nueva primero. */
+export type NotesLog = Record<string, NoteEntry[]>;
+
 export type RoutineOption = { id: string; name: string; exerciseCount: number; setCount: number };
 
 /** Lo que devuelven create/update para la pantalla de resultado. */

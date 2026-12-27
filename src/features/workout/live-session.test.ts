@@ -11,16 +11,18 @@ const set = (completedAt: number | null): SetDraft => ({
   reps: 10,
   durationSeconds: null,
   weightKg: 50,
-  drops: [], restSeconds: null,
+  drops: [],
+  restSeconds: null,
   completed: completedAt !== null,
   completedAt,
+  routineSetId: null,
 });
 
 function live(setsAt: (number | null)[]): WorkoutDraft {
   const d = newDraft("live", { localDate: "2026-10-31", localTime: "18:00", nowMs: START });
   return {
     ...d,
-    exercises: [{ key: "e", exercise: { id: "x", name: "Banca" } as WorkoutDraft["exercises"][number]["exercise"], notes: "", restSeconds: null, sets: setsAt.map(set) }],
+    exercises: [{ key: "e", exercise: { id: "x", name: "Banca" } as WorkoutDraft["exercises"][number]["exercise"], notes: "", baseNotes: null, routineExerciseId: null, restSeconds: null, sets: setsAt.map(set) }],
   };
 }
 
