@@ -50,7 +50,8 @@ export function Modal({ open, onClose, title, children, className, variant = "ce
       // React propaga `close` por el árbol de componentes: sin este chequeo, cerrar un diálogo anidado
       // (p. ej. el "?" dentro del ExercisePicker) cierra también el de afuera.
       onClose={(e) => {
-        if (e.target === ref.current) onClose();
+        // El evento llega un rato después de cerrar: si mientras tanto se volvió a abrir, es viejo y no hay que cerrarlo.
+        if (e.target === ref.current && !ref.current.open) onClose();
       }}
       onClick={(e) => {
         if (e.target === ref.current) onClose();
