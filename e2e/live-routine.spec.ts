@@ -169,3 +169,63 @@ test("dropset: se arma en la rutina, se entrena, cuenta como una serie y queda e
   await page.getByRole("dialog", { name: "Resultado del entrenamiento" }).locator('a[href^="/workout/"]').click();
   await expect(page.getByText("80×8 → 60×6")).toBeVisible();
 });
+
+test("historial por serie y notas: quedan al entrenar, sobreviven a editar la rutina y no se mezclan con otra", async ({ page }) => {
+  await login(page, "rita");
+  const createRoutine = async (name: string) => {
+    await page.goto("/routines/new");
+    await page.getByLabel("Nombre").fill(name);
+    await addExercise(page, "press de banca", /^Press de Banca/);
+    const bench = block(page, "Press de Banca");
+    await bench.getByLabel("Kilos de la serie 1", { exact: true }).fill("50");
+    await bench.getByLabel("Repeticiones de la serie 1", { exact: true }).fill("10");
+    await page.getByRole("button", { name: "Crear rutina" }).click();
+    await expect(page).toHaveURL(/\/routines$/);
+    await page.getByRole("link", { name, exact: true }).click();
+    await expect(page).toHaveURL(/\/routines\/[a-z0-9]+$/);
+    return page.url();
+  };
+  const other = await createRoutine("Otra E2E");
+  const routine = await createRoutine("Historial E2E");
+
+  // Entrenar: 55 kg en la serie 1 y una nota de hoy.
+  await page.goto(`${routine}/live`);
+  const live = liveBlock(page, "Press de Banca");
+  await live.getByRole("button", { name: "Nota de hoy para Press de Banca" }).click();
+  await live.getByLabel("Notas de Press de Banca").fill("cuidar las muñecas");
+  await live.getByLabel("Kilos de la serie 1", { exact: true }).fill("55");
+  await live.getByRole("button", { name: "Marcar serie 1 como hecha" }).click();
+  await page.getByRole("button", { name: "Terminar" }).click();
+  await confirmDialog(page, "Terminar");
+  await page.getByRole("dialog", { name: "¿Qué hiciste?" }).getByRole("button", { name: "Guardar entrenamiento" }).click();
+  await passCelebration(page);
+
+  const openHistory = () => page.getByRole("button", { name: "Historial de la serie 1 de Press de Banca" }).click();
+  const history = page.getByRole("dialog", { name: "Press de Banca · Serie 1" });
+  await page.goto(routine);
+  await openHistory();
+  await expect(history).toContainText("55×10");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Notas de Press de Banca (1)" }).click();
+  await expect(page.getByRole("dialog", { name: "Notas · Press de Banca" })).toContainText("cuidar las muñecas");
+
+  // Editar la rutina no pierde el historial.
+  await page.goto(`${routine}/edit`);
+  await block(page, "Press de Banca").getByLabel("Repeticiones de la serie 1", { exact: true }).fill("12");
+  await page.getByRole("button", { name: "Guardar cambios" }).click();
+  await expect(page).not.toHaveURL(/\/edit$/);
+  await page.goto(routine);
+  await openHistory();
+  await expect(history).toContainText("55×10");
+
+  // La otra rutina, con el mismo ejercicio, no lo muestra.
+  await page.goto(other);
+  await openHistory();
+  await expect(history).toContainText("Todavía no hiciste esta serie");
+
+  // Al volver a entrenar, la última nota aparece como recordatorio y el historial se abre desde "Anterior".
+  await page.goto(`${routine}/live`);
+  await expect(live).toContainText("cuidar las muñecas");
+  await openHistory();
+  await expect(history).toContainText("55×10");
+});
