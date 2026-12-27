@@ -57,6 +57,9 @@ export type CatalogEntry = ExerciseSummary & {
 /** Músculo del catálogo (para crear ejercicios propios). */
 export type CatalogMuscle = { id: string; slug: string; name: string; groupKey: string };
 
+/** Animación 3D de un ejercicio oficial. `shares`: cuánto trabaja cada músculo del clip (0 a 1). */
+export type ExerciseModel3D = { clip: string; shares: number[]; dataUrl: string };
+
 export type ExerciseDetail = {
   id: string;
   name: string;
@@ -69,4 +72,6 @@ export type ExerciseDetail = {
   equipment: Equipment;
   primaryGroupKey: string | null;
   muscles: { name: string; groupKey: string; percentage: number }[];
+  /** `null` si no hay animación para este ejercicio. */
+  model3d: ExerciseModel3D | null;
 };

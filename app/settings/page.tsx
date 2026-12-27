@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { LinkButton, PageHeader } from "@/src/components/ui";
 import { requirePageUser } from "@/src/server/auth/dal";
 import { isAdmin } from "@/src/server/auth/admin";
@@ -20,6 +21,11 @@ export default async function SettingsPage() {
             Curaduría del catálogo
           </LinkButton>
         )}
+        <p className="text-center text-sm">
+          <Link href="/licenses" className="text-fg-subtle hover:text-fg hover:underline">
+            Licencias
+          </Link>
+        </p>
       </div>
     </div>
   );

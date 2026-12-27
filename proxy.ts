@@ -8,6 +8,7 @@ const PUBLIC = [
   /^\/register$/,
   /^\/forgot-password$/,
   /^\/reset-password$/,
+  /^\/licenses$/,
   /^\/api\/health$/,
   /^\/api\/cron\//,
   /^\/manifest\.webmanifest$/,

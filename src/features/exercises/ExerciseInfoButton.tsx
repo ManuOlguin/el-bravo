@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Button, Pill, ProgressBar, Sheet, Skeleton, cn } from "@/src/components/ui";
 import { getExerciseDetailAction } from "@/src/server/actions/exercises";
 import { ExerciseThumb } from "./ExerciseThumb";
+import { Exercise3DButton } from "./three/Exercise3DButton";
 import { EQUIPMENT_LABEL, type ExerciseDetail } from "./types";
 
 /** Detalles ya pedidos, por id (en memoria, por pestaña). */
@@ -46,6 +47,7 @@ function DetailBody({ detail }: { detail: ExerciseDetail }) {
   return (
     <div className="space-y-4">
       <ExerciseThumb mediaUrl={detail.mediaUrl} groupKey={detail.primaryGroupKey} size="lg" />
+      {detail.model3d && <Exercise3DButton model={detail.model3d} name={detail.name} />}
       <div className="flex flex-wrap items-center gap-2">
         <Pill>{EQUIPMENT_LABEL[detail.equipment]}</Pill>
         {detail.nameEn && <span className="text-xs text-fg-subtle">{detail.nameEn}</span>}

@@ -1,6 +1,8 @@
 import "server-only";
 import { prisma } from "@/src/lib/db";
-import type { CatalogEntry, CatalogMuscle, Equipment, ExerciseDetail } from "@/src/features/exercises/types";
+import clips from "@/src/features/exercises/three/clips.json";
+import type { CatalogEntry, CatalogMuscle, Equipment, ExerciseDetail, ExerciseModel3D } from "@/src/features/exercises/types";
+import { isStorageConfigured, publicBaseUrl } from "@/src/server/media/storage";
 import { parseInstructions } from "./instructions";
 
 export type { CatalogMuscle };
@@ -70,11 +72,23 @@ export async function getExerciseCatalog(userId: string): Promise<{ exercises: C
  * Detalle para el botón "?". Si se pasa `viewerId`, solo devuelve ejercicios visibles para ese usuario.
  * `reviewed: false` = texto en borrador (la UI muestra "Texto en revisión").
  */
+/** Carpeta del bucket a la que `scripts/exercises/sync-3d.ts` copia los modelos (el commit de origen va en el nombre). */
+const DATA_3D = "exercises-3d/f28f0b3";
+
+/** Solo oficiales: el slug de un ejercicio de usuario puede coincidir con uno del mapa y ser otra cosa. */
+function model3dFor(e: { slug: string; createdByUserId: string | null }): ExerciseModel3D | null {
+  if (e.createdByUserId !== null || !isStorageConfigured()) return null;
+  const model = (clips as Record<string, Omit<ExerciseModel3D, "dataUrl"> | undefined>)[e.slug];
+  return model ? { ...model, dataUrl: `${publicBaseUrl()}/${DATA_3D}` } : null;
+}
+
 export async function getExerciseDetail(exerciseId: string, viewerId?: string): Promise<ExerciseDetail | null> {
   const row = await prisma.exercise.findFirst({
     where: viewerId ? { id: exerciseId, ...visibleTo(viewerId) } : { id: exerciseId },
     select: {
       id: true,
+      slug: true,
+      createdByUserId: true,
       name: true,
       nameEn: true,
       description: true,
@@ -100,5 +114,6 @@ export async function getExerciseDetail(exerciseId: string, viewerId?: string): 
     equipment: row.equipment,
     primaryGroupKey: primaryGroupKeyOf(muscles),
     muscles,
+    model3d: model3dFor(row),
   };
 }

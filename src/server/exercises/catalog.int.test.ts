@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { afterEach, describe, it, expect, beforeEach, vi } from "vitest";
 import { resetDb, prisma } from "@/tests/setup/db";
 
 vi.mock("server-only", () => ({}));
@@ -55,6 +55,22 @@ describe("getExerciseCatalog", () => {
 
 describe("getExerciseDetail", () => {
   beforeEach(resetDb);
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("modelo 3D: solo para oficiales del mapa y con el almacenamiento configurado", async () => {
+    const env = { R2_ENDPOINT: "http://127.0.0.1:9000", R2_ACCESS_KEY_ID: "x", R2_SECRET_ACCESS_KEY: "x", R2_BUCKET: "b", R2_PUBLIC_BASE_URL: "http://127.0.0.1:9000/b" };
+    for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v);
+    const f = await fixtures();
+    // Un ejercicio de usuario puede tener un slug que está en el mapa.
+    const own = await prisma.exercise.create({ data: { slug: "plancha", name: "Plancha", createdByUserId: f.me.id } });
+    const wheel = await prisma.exercise.create({ data: { slug: "ab-wheel", name: "Ab Wheel" } });
+    const model = async (id: string) => (await getExerciseDetail(id, f.me.id))!.model3d;
+    expect(await model(f.press.id)).toEqual({ clip: "barbell-bench-press", shares: [1, 0.6, 0.6], dataUrl: expect.stringMatching(/\/exercises-3d\/f28f0b3$/) });
+    expect(await model(own.id)).toBeNull();
+    expect(await model(wheel.id)).toBeNull();
+    vi.stubEnv("R2_BUCKET", "");
+    expect(await model(f.press.id)).toBeNull();
+  });
 
   it("devuelve texto, pasos, revisión y músculos ordenados por porcentaje", async () => {
     const f = await fixtures();

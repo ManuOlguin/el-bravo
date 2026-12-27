@@ -25,6 +25,7 @@ async function check(page: Page, testInfo: TestInfo, path: string, name: string)
 test("páginas públicas", async ({ page }, testInfo) => {
   await check(page, testInfo, "/login", "login");
   await check(page, testInfo, "/register", "register");
+  await check(page, testInfo, "/licenses", "licenses");
 });
 
 test("páginas principales con sesión", async ({ page }, testInfo) => {
@@ -57,4 +58,19 @@ test("páginas principales con sesión", async ({ page }, testInfo) => {
     ["/settings/notifications", "settings-notifications"],
   ];
   for (const [path, name] of pages) await check(page, testInfo, path, name);
+});
+
+test("la hoja del ejercicio ofrece el 3D y un aviso de cierre viejo no la cierra", async ({ page }) => {
+  await login(page, "ana");
+  await page.goto(`/routines/${creds().routines.anaPush}/live`);
+  await page.getByRole("button", { name: "Cómo se hace Press de Banca" }).click();
+  const sheet = page.getByRole("dialog", { name: "Press de Banca" });
+  // Sin tocarlo: el modelo necesita WebGL, que no se prueba acá.
+  await expect(sheet.getByRole("button", { name: "Ver en 3D" })).toBeVisible();
+  // El navegador puede avisar tarde de un cierre anterior, con la hoja ya reabierta.
+  await sheet.evaluate((d) => d.dispatchEvent(new Event("close")));
+  await page.waitForTimeout(300);
+  await expect(sheet).toBeVisible();
+  await sheet.getByRole("button", { name: "Cerrar" }).click();
+  await expect(sheet).toBeHidden();
 });
