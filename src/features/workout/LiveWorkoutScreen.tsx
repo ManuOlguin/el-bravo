@@ -11,7 +11,7 @@ import { formatClock } from "./rest-timer";
 import { endMsFor, isResumable, liveStatus, needsEndConfirmation, type EndChoice, type LiveStatus } from "./live-session";
 import { WorkoutDraftError, defaultStart, draftFromRoutine, draftSummary, inputSummary, toActivityInput, workoutReducer, type WorkoutDraft } from "./state";
 import { SubmitWorkoutScreen } from "./SubmitWorkoutScreen";
-import type { CategoryOption } from "./types";
+import type { CategoryOption, NotesLog } from "./types";
 import { askRestNotifications, canAskRestNotifications, dismissRestNotifications, restTimerKey } from "./rest-alerts";
 import { draftKey, readDraft, useDraftPersistence } from "./useDraftPersistence";
 import { WorkoutEditor } from "./WorkoutEditor";
@@ -176,7 +176,17 @@ function EndTimePicker({ status, value, onChange, tz }: { status: LiveStatus; va
  * segundo plano, al volver ofrece retomarlo (el cronómetro sigue desde la hora real de inicio).
  * Si parece olvidado (más de 1 h sin tildar) o dura más de 3 h, al terminar pregunta la hora de fin.
  */
-export function LiveWorkoutScreen({ routine, categories, tz }: { routine: RoutineForEditor; categories: CategoryOption[]; tz: string }) {
+export function LiveWorkoutScreen({
+  routine,
+  categories,
+  notesLog,
+  tz,
+}: {
+  routine: RoutineForEditor;
+  categories: CategoryOption[];
+  notesLog?: NotesLog;
+  tz: string;
+}) {
   const router = useRouter();
   const confirm = useConfirm();
   const [draft, dispatch] = useReducer(workoutReducer, undefined, () => freshDraft(routine, tz));
@@ -363,6 +373,7 @@ export function LiveWorkoutScreen({ routine, categories, tz }: { routine: Routin
               <WorkoutEditor
                 draft={draft}
                 dispatch={dispatch}
+                notesLog={notesLog}
                 restTimerKey={restTimerKey(key)}
                 restTimerClassName="bottom-[calc(1rem+env(safe-area-inset-bottom))]"
               />

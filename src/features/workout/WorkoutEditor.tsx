@@ -11,6 +11,7 @@ import { primeRestAudio } from "./rest-alerts";
 import { RestTimer, useRestTimer } from "./RestTimer";
 import { restFor } from "./rest-timer";
 import { isBlank, type ExerciseDraft, type SetDraft, type WorkoutAction, type WorkoutDraft } from "./state";
+import type { NotesLog } from "./types";
 
 export type PreviousLoader = (exerciseIds: string[], excludeActivityId?: string | null) => Promise<Record<string, PreviousSetLike[]>>;
 
@@ -27,6 +28,7 @@ export function WorkoutEditor({
   draft,
   dispatch,
   excludeActivityId,
+  notesLog,
   loadPrevious = defaultLoader,
   restTimerClassName,
   restTimerKey,
@@ -36,6 +38,8 @@ export function WorkoutEditor({
   dispatch: React.Dispatch<WorkoutAction>;
   /** Al editar: que "Anterior" no muestre el mismo entrenamiento. */
   excludeActivityId?: string | null;
+  /** Notas de las otras veces que se hizo la rutina, por ejercicio de la rutina. */
+  notesLog?: NotesLog;
   /** Para demos/tests: reemplaza la Server Action de "Anterior". */
   loadPrevious?: PreviousLoader;
   /** Posición vertical de la barra de descanso (por defecto, arriba de la navegación inferior). */
@@ -110,6 +114,8 @@ export function WorkoutEditor({
           index={i}
           count={draft.exercises.length}
           previous={previous[ex.exercise.id]}
+          notesLog={ex.routineExerciseId ? notesLog?.[ex.routineExerciseId] : undefined}
+          today={draft.localDate}
           dispatch={dispatch}
           onReplace={(key) => setPicker({ mode: "replace", key })}
           onSetDone={onSetDone}

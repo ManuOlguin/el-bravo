@@ -40,6 +40,7 @@ export function SetTable({
           <SetRow
             key={set.key}
             label={labels[i]}
+            exerciseName={exercise.exercise.name}
             set={set}
             mode={mode}
             measure={measure}

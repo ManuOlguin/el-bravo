@@ -3,10 +3,12 @@ import { useState } from "react";
 import { Card, Chip, IconButton, Pill, Sheet, Textarea, cn } from "@/src/components/ui";
 import { ExerciseInfoButton, ExerciseThumb } from "@/src/features/exercises";
 import { isPendingExerciseId } from "@/src/features/routines-share/match";
-import { REST_PRESETS, formatSeconds, restLabel, type PreviousSetLike } from "./format";
-import { ArrowIcon, MoreIcon, NoteIcon, SwapIcon, TimerIcon, TrashIcon } from "./icons";
+import { REST_PRESETS, formatSeconds, restLabel, restSummary, shortDate, type PreviousSetLike } from "./format";
+import { ArrowIcon, HistoryIcon, MoreIcon, NoteIcon, SwapIcon, TimerIcon, TrashIcon } from "./icons";
+import { NotesLogButton } from "./NotesLogSheet";
 import { SetTable } from "./SetTable";
 import type { ExerciseDraft, SetDraft, WorkoutAction, WorkoutMode } from "./state";
+import type { NoteEntry } from "./types";
 
 function MenuItem({
   icon,
@@ -45,6 +47,8 @@ export function ExerciseBlock({
   index,
   count,
   previous,
+  notesLog,
+  today,
   dispatch,
   onReplace,
   onSetDone,
@@ -54,6 +58,10 @@ export function ExerciseBlock({
   index: number;
   count: number;
   previous?: PreviousSetLike[];
+  /** Notas de entrenamientos anteriores de este ejercicio en esta rutina, la más nueva primero. */
+  notesLog?: NoteEntry[];
+  /** Fecha local del entrenamiento, para mostrar las de las notas. */
+  today: string;
   dispatch: React.Dispatch<WorkoutAction>;
   onReplace(exerciseKey: string): void;
   onSetDone(ex: ExerciseDraft, set: SetDraft, index: number): void;
@@ -61,6 +69,7 @@ export function ExerciseBlock({
   const [menu, setMenu] = useState<null | "main" | "rest">(null);
   const [showNotes, setShowNotes] = useState(ex.notes.length > 0);
   const close = () => setMenu(null);
+  const lastNote = mode === "plan" ? undefined : notesLog?.[0];
   const done = ex.sets.filter((s) => s.completed).length;
 
   return (
@@ -75,7 +84,7 @@ export function ExerciseBlock({
           <h3 className="truncate text-base font-bold text-primary">{ex.exercise.name}</h3>
           <p className="truncate text-xs text-fg-subtle">
             {mode === "live" ? `${done}/${ex.sets.length} · ` : ""}
-            {ex.restSeconds ? `Descanso ${formatSeconds(ex.restSeconds)}` : "Sin descanso"}
+            {restSummary(ex.restSeconds, mode)}
           </p>
         </button>
         {isPendingExerciseId(ex.exercise.id) ? (
@@ -85,16 +94,36 @@ export function ExerciseBlock({
         ) : (
           <ExerciseInfoButton exerciseId={ex.exercise.id} name={ex.exercise.name} />
         )}
+        {mode !== "plan" && (
+          <IconButton
+            label={`Nota de hoy para ${ex.exercise.name}`}
+            aria-expanded={showNotes}
+            onClick={() => setShowNotes((v) => !v)}
+            className={ex.notes ? "text-primary" : undefined}
+          >
+            <NoteIcon />
+          </IconButton>
+        )}
         <IconButton label={`Opciones de ${ex.exercise.name}`} onClick={() => setMenu("main")}>
           <MoreIcon />
         </IconButton>
       </div>
 
+      {mode !== "plan" && ex.baseNotes && <p className="mb-2 whitespace-pre-line text-sm text-fg-muted">{ex.baseNotes}</p>}
+      {lastNote && notesLog && (
+        <div className="mb-2 flex items-center gap-2 rounded-lg bg-primary/10 px-3 py-1.5 text-sm">
+          <p className="min-w-0 flex-1 break-words">
+            <span className="font-semibold text-primary">{shortDate(lastNote.localDate, today)}:</span> {lastNote.note}
+          </p>
+          {notesLog.length > 1 && <NotesLogButton entries={notesLog} exerciseName={ex.exercise.name} icon={<HistoryIcon />} />}
+        </div>
+      )}
+
       {showNotes && (
         <Textarea
           rows={2}
           value={ex.notes}
-          placeholder="Notas del ejercicio (agarre, máquina, sensaciones…)"
+          placeholder={mode === "plan" ? "Notas del ejercicio (agarre, máquina, sensaciones…)" : "Nota de hoy (ej.: cuidar las muñecas la próxima)"}
           aria-label={`Notas de ${ex.exercise.name}`}
           onChange={(e) => dispatch({ type: "updateExercise", key: ex.key, patch: { notes: e.target.value } })}
           className="mb-2 text-sm"

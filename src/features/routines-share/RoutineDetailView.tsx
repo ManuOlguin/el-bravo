@@ -1,9 +1,12 @@
 import Link from "next/link";
-import { Avatar, Card, LinkButton, PageHeader, Pill } from "@/src/components/ui";
+import { Avatar, Card, LinkButton, PageHeader, Pill, cn } from "@/src/components/ui";
 import { ExerciseThumb } from "@/src/features/exercises/ExerciseThumb";
 import { FALLBACK_AUTHOR_NAME } from "@/src/schemas/routine";
 import { restLabel, setLabels } from "@/src/features/workout/format";
-import { PlayIcon } from "@/src/features/workout/icons";
+import { HistoryIcon, PlayIcon } from "@/src/features/workout/icons";
+import { NotesLogButton } from "@/src/features/workout/NotesLogSheet";
+import { SetHistoryButton } from "@/src/features/workout/SetHistorySheet";
+import type { NotesLog } from "@/src/features/workout/types";
 import { CopiedFromNote, VisibilityPill, routineCountsLabel } from "@/src/features/workout/RoutineMeta";
 import type { RoutineView } from "@/src/schemas/routine";
 import { CopyRoutineButton } from "./CopyRoutineButton";
@@ -13,10 +16,11 @@ import { ShareRoutineButton } from "./ShareRoutineButton";
 /**
  * `/routines/[id]` (fase 2). Dueño: su rutina (pública o privada) con Empezar / Editar / Compartir / Duplicar.
  * Otro usuario (solo si es pública): ejercicios y series en lectura, autor, "Copiar a mis rutinas" y "Compartir".
+ * El dueño también ve el historial de cada serie y las notas que dejó en cada ejercicio (`notesLog`); los demás, nunca.
  * Sin botón de info de ejercicio: los ejercicios propios del autor no se pueden abrir para otros (`getExerciseDetail`)
  * y la vista no distingue cuáles son.
  */
-export function RoutineDetailView({ routine, shareUrl }: { routine: RoutineView; shareUrl?: string }) {
+export function RoutineDetailView({ routine, shareUrl, notesLog }: { routine: RoutineView; shareUrl?: string; notesLog?: NotesLog }) {
   const { owner, isOwner } = routine;
   const sets = routine.exercises.reduce((n, e) => n + e.sets.length, 0);
   return (
@@ -78,17 +82,38 @@ export function RoutineDetailView({ routine, shareUrl }: { routine: RoutineView;
                     <h3 className="truncate font-bold">{e.exercise.name}</h3>
                     {e.restSeconds !== null && <p className="text-xs text-fg-subtle">{restLabel(e.restSeconds)}</p>}
                   </div>
+                  {isOwner && e.id && <NotesLogButton entries={notesLog?.[e.id] ?? []} exerciseName={e.exercise.name} />}
                 </div>
                 {e.notes && <p className="text-sm text-fg-muted">{e.notes}</p>}
                 <ul className="flex flex-wrap gap-1.5" aria-label={`Series de ${e.exercise.name}`}>
-                  {e.sets.map((s, j) => (
-                    <li key={j}>
-                      {/* Un dropset largo no entra en un renglón: se corta en líneas en vez de salirse de la tarjeta. */}
-                      <Pill className={s.kind === "drop" ? "rounded-xl whitespace-normal" : undefined}>
-                        {labels[j]} · {oneSetText(s, false)}
+                  {e.sets.map((s, j) => {
+                    const withHistory = isOwner && !!s.id;
+                    const pill = (
+                      // Un dropset largo no entra en un renglón: se corta en líneas en vez de salirse de la tarjeta.
+                      <Pill className={cn(s.kind === "drop" && "rounded-xl whitespace-normal", withHistory && "py-1.5 text-left")}>
+                        <span>
+                          {labels[j]} · {oneSetText(s, false)}
+                        </span>
+                        {withHistory && <HistoryIcon size={13} className="shrink-0 text-primary" />}
                       </Pill>
-                    </li>
-                  ))}
+                    );
+                    return (
+                      <li key={s.id ?? j}>
+                        {withHistory ? (
+                          <SetHistoryButton
+                            routineSetId={s.id!}
+                            label={labels[j]}
+                            exerciseName={e.exercise.name}
+                            className="flex min-h-10 items-center rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                          >
+                            {pill}
+                          </SetHistoryButton>
+                        ) : (
+                          pill
+                        )}
+                      </li>
+                    );
+                  })}
                 </ul>
               </Card>
             );

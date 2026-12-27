@@ -3,7 +3,8 @@ import { useRef, useState } from "react";
 import { NumberInput, cn } from "@/src/components/ui";
 import { MAX_DROPS, type DropStep } from "@/src/lib/sets";
 import { KIND_LABEL, formatKg, setText, type PreviousSetLike } from "./format";
-import { CheckIcon, TrashIcon } from "./icons";
+import { CheckIcon, HistoryIcon, TrashIcon } from "./icons";
+import { SetHistoryButton } from "./SetHistorySheet";
 import { blankDrop, type SetDraft, type WorkoutMode } from "./state";
 
 /** Plantilla de columnas compartida por el encabezado (`SetTable`) y las filas. */
@@ -20,6 +21,7 @@ const compactInput = "[&_input]:h-10 [&_input]:px-1 [&_input]:text-center [&_inp
 
 export function SetRow({
   label,
+  exerciseName,
   set,
   mode,
   measure,
@@ -31,6 +33,7 @@ export function SetRow({
   onCycleKind,
 }: {
   label: string;
+  exerciseName: string;
   set: SetDraft;
   mode: WorkoutMode;
   measure: "reps" | "duration";
@@ -47,6 +50,8 @@ export function SetRow({
   const done = mode === "live" && set.completed;
   const valueKey = measure === "duration" ? "durationSeconds" : "reps";
   const value = set[valueKey];
+  // En un dropset, las bajadas de la última vez se ven en sus propias filas.
+  const previousText = previous ? setText(set.kind === "drop" ? { ...previous, drops: [] } : previous) : "—";
   const prevValue = previous ? previous[valueKey] : null;
 
   // Swipe a la izquierda revela "Eliminar" (solo touch; en desktop hay un botón al hover).
@@ -129,12 +134,20 @@ export function SetRow({
           {label}
         </button>
 
-        {mode !== "plan" ? (
-          <span className={cn("truncate text-center text-xs tabular-nums text-fg-subtle", done && "line-through")}>
-            {/* En un dropset, las bajadas de la última vez se ven en sus propias filas. */}
-            {previous ? setText(set.kind === "drop" ? { ...previous, drops: [] } : previous) : "—"}
-          </span>
-        ) : null}
+        {mode === "plan" ? null : set.routineSetId ? (
+          <SetHistoryButton
+            routineSetId={set.routineSetId}
+            label={label}
+            exerciseName={exerciseName}
+            linkWorkouts={false}
+            className="-mx-1 flex h-10 min-w-0 items-center justify-center gap-0.5 rounded-lg text-xs tabular-nums text-fg-subtle hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          >
+            <span className={cn("truncate", done && "line-through")}>{previousText}</span>
+            <HistoryIcon size={13} className="shrink-0 text-primary" />
+          </SetHistoryButton>
+        ) : (
+          <span className={cn("truncate text-center text-xs tabular-nums text-fg-subtle", done && "line-through")}>{previousText}</span>
+        )}
 
         <div className={cn(done && "opacity-70 [&_input]:line-through")}>
           {tracksWeight ? (
