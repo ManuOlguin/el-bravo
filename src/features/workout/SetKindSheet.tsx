@@ -1,9 +1,10 @@
 "use client";
 import { Sheet, SheetOption } from "@/src/components/ui";
 import { KIND_HINT, KIND_LABEL, KIND_LETTER, KIND_ORDER } from "./format";
+import { SetSheetBody } from "./SetSheetBody";
 import type { SetKind } from "./state";
 
-/** Qué tipo de serie es, dicho con palabras, y sacar la serie. */
+/** Sacar la serie, y qué tipo de serie es, dicho con palabras. */
 export function SetKindSheet({
   open,
   title,
@@ -21,7 +22,12 @@ export function SetKindSheet({
 }) {
   return (
     <Sheet open={open} onClose={onClose} title={title}>
-      <div className="-mx-2 grid gap-1">
+      <SetSheetBody
+        onRemove={() => {
+          onClose();
+          onRemove();
+        }}
+      >
         {KIND_ORDER.map((k) => (
           <SheetOption
             key={k}
@@ -35,18 +41,7 @@ export function SetKindSheet({
             {k === "normal" ? KIND_LABEL[k] : `${KIND_LABEL[k]} (${KIND_LETTER[k]})`}
           </SheetOption>
         ))}
-        <div className="mt-3 border-t border-fg/10 pt-1">
-          <SheetOption
-            danger
-            onClick={() => {
-              onClose();
-              onRemove();
-            }}
-          >
-            Quitar esta serie
-          </SheetOption>
-        </div>
-      </div>
+      </SetSheetBody>
     </Sheet>
   );
 }

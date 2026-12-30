@@ -237,15 +237,15 @@ test("dropset: se arma en la rutina, se entrena, cuenta como una serie y queda e
 
   await page.getByRole("listitem").filter({ hasText: "Drop E2E" }).getByRole("link", { name: "Empezar" }).click();
   const live = liveBlock(page, "Press de Banca");
-  await expect(live.getByLabel("Kilos, bajada 1 de la serie 1 de Press de Banca")).toHaveValue("60");
-  await live.getByRole("button", { name: "Quitar la bajada 2 de la serie 1 de Press de Banca" }).click();
-  await live.getByRole("button", { name: "Serie 1 de Press de Banca hecha" }).click();
+  await expect(live.getByLabel("Kilos, bajada 1 de la serie D de Press de Banca")).toHaveValue("60");
+  await live.getByRole("button", { name: "Quitar la bajada 2 de la serie D de Press de Banca" }).click();
+  await live.getByRole("button", { name: "Serie D de Press de Banca hecha" }).click();
   // La bajada no cuenta como otra serie.
   await expect(page.getByText("1 de 3 series", { exact: true })).toBeVisible();
 
   // Recargar en medio del entrenamiento conserva las bajadas.
   await page.reload();
-  await expect(live.getByLabel("Repeticiones, bajada 1 de la serie 1 de Press de Banca")).toHaveValue("6");
+  await expect(live.getByLabel("Repeticiones, bajada 1 de la serie D de Press de Banca")).toHaveValue("6");
 
   await page.getByRole("button", { name: "Terminar", exact: true }).click();
   await page.getByRole("dialog", { name: "¿Terminamos Drop E2E?" }).getByRole("button", { name: "Guardar 1 serie" }).click();

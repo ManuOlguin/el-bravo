@@ -3,6 +3,7 @@ import { Button, Field, Sheet, SheetOption, Textarea, toast } from "@/src/compon
 import { ExerciseInfoBody } from "@/src/features/exercises";
 import { isPendingExerciseId } from "@/src/features/routines-share/match";
 import { setLabels } from "@/src/features/workout/format";
+import { SetSheetBody } from "@/src/features/workout/SetSheetBody";
 import type { ExerciseDraft, WorkoutAction, WorkoutDraft } from "@/src/features/workout/state";
 import { undoRemoval } from "@/src/features/workout/undo";
 import { KIND_OPTIONS, restHeader, restOptions, sharedRest, type EditorAction } from "./editor";
@@ -84,7 +85,7 @@ function Content({ draft, sheet, onSheet, onReplace, onSort, dispatch, e }: Prop
     const set = e.sets.find((s) => s.key === sheet.setKey);
     if (!set) return null;
     return (
-      <div className="-mx-3">
+      <SetSheetBody onRemove={e.sets.length > 1 ? () => removed("Quitaste la serie", { type: "removeSet", exerciseKey: e.key, setKey: set.key }) : null}>
         {KIND_OPTIONS.map((k) => (
           <SheetOption
             key={k.kind}
@@ -98,15 +99,7 @@ function Content({ draft, sheet, onSheet, onReplace, onSort, dispatch, e }: Prop
             {k.label}
           </SheetOption>
         ))}
-        <div className="mx-3 mt-3 border-t border-fg/10" />
-        {e.sets.length > 1 ? (
-          <SheetOption danger onClick={() => removed("Quitaste la serie", { type: "removeSet", exerciseKey: e.key, setKey: set.key })}>
-            Quitar esta serie
-          </SheetOption>
-        ) : (
-          <p className="px-3 py-2 text-ui-xs text-fg-muted">Es la única serie. Para sacarla, quitá el ejercicio.</p>
-        )}
-      </div>
+      </SetSheetBody>
     );
   }
 

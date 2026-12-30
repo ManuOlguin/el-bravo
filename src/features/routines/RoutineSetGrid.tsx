@@ -1,6 +1,9 @@
 "use client";
-import { Button, IconButton, NumberInput } from "@/src/components/ui";
+import { useState } from "react";
+import { Button, IconButton, NumberInput, cn } from "@/src/components/ui";
 import { KIND_LABEL, setLabels } from "@/src/features/workout/format";
+import { SetHoldZone } from "@/src/features/workout/SetHoldZone";
+import { heldRow } from "@/src/features/workout/set-row-style";
 import { blankDrop, type ExerciseDraft, type SetDraft, type WorkoutAction } from "@/src/features/workout/state";
 import { MAX_DROPS, type DropStep } from "@/src/lib/sets";
 
@@ -20,6 +23,8 @@ export function RoutineSetGrid({
   onKind(setKey: string): void;
 }) {
   const labels = setLabels(e.sets);
+  /** La serie que se está manteniendo apretada. */
+  const [pressing, setPressing] = useState<string | null>(null);
   const { tracksWeight } = e.exercise;
   const byTime = e.exercise.measureType === "duration";
   const valueKey = byTime ? "durationSeconds" : "reps";
@@ -59,16 +64,19 @@ export function RoutineSetGrid({
         const patch = (p: Partial<Omit<SetDraft, "key">>) => dispatch({ type: "updateSet", exerciseKey: e.key, setKey: s.key, patch: p });
         const setDrops = (drops: DropStep[]) => patch({ drops });
         return (
-          <div key={s.key} className="contents">
-            <button
-              type="button"
-              aria-haspopup="dialog"
-              aria-label={`Serie ${label}, ${KIND_LABEL[s.kind]}. Cambiar tipo`}
-              onClick={() => onKind(s.key)}
-              className="grid min-h-12 w-[44px] place-items-center justify-self-center rounded-[14px] font-number text-ui-sm active:bg-fg/12"
-            >
-              {label}
-            </button>
+          // Las bajadas van adentro: son de esta serie.
+          <div key={s.key} className={cn("col-span-full grid grid-cols-subgrid items-center gap-y-[8px] rounded-[14px]", pressing === s.key && cn(heldRow, "ring-[5px]"))}>
+            <SetHoldZone onHold={() => onKind(s.key)} onPressing={(on) => setPressing(on ? s.key : null)} className="-mr-[8px] -ml-4 pr-[8px] pl-4">
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                aria-label={`Serie ${label}, ${KIND_LABEL[s.kind]}. Cambiar tipo`}
+                onClick={() => onKind(s.key)}
+                className="grid min-h-12 w-[44px] place-items-center justify-self-center rounded-[14px] font-number text-ui-sm active:bg-fg/12"
+              >
+                {label}
+              </button>
+            </SetHoldZone>
             {inputs(s, `serie ${label}`, patch)}
             {s.kind === "drop" ? (
               <>

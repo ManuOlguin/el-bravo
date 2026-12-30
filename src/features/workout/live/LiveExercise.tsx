@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Button, Icon, IconButton, cn } from "@/src/components/ui";
 import { ExerciseNameButton } from "@/src/features/exercises";
 import { isPendingExerciseId } from "@/src/features/routines-share/match";
-import { restSummary, shortDate, type PreviousSetLike } from "../format";
+import { restSummary, setLabels, shortDate, type PreviousSetLike } from "../format";
 import { holdClass, sortAnchor, useHold, type SortControls } from "../sort";
 import type { CompletionResult } from "../set-completion";
 import { altRows } from "../set-row-style";
@@ -55,6 +55,7 @@ export function LiveExercise({
   const isCurrent = ex.sets.some((s) => s.key === nextSetKey);
   const lastNote = notesLog[0];
   const alt = altRows(ex.sets);
+  const labels = setLabels(ex.sets);
 
   if (collapsed)
     return (
@@ -118,7 +119,7 @@ export function LiveExercise({
         {ex.sets.map((set, i) => (
           <LiveSetRow
             key={set.key}
-            number={i + 1}
+            label={labels[i]}
             exercise={ex}
             routineName={routineName}
             set={set}
@@ -131,7 +132,7 @@ export function LiveExercise({
               const r = onSetDone(ex, i);
               setAsking(r.ok ? null : { setKey: set.key, field: r.missing });
             }}
-            onRemove={() => undoable({ type: "removeSet", exerciseKey: ex.key, setKey: set.key }, `Quitaste la serie ${i + 1}.`)}
+            onRemove={() => undoable({ type: "removeSet", exerciseKey: ex.key, setKey: set.key }, `Quitaste la serie ${labels[i]}.`)}
           />
         ))}
       </ul>

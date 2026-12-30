@@ -30,6 +30,7 @@ import { SubmitWorkoutScreen } from "./SubmitWorkoutScreen";
 import type { CategoryOption, NotesLog } from "./types";
 import { undoRemoval } from "./undo";
 import { useDraftOwner } from "./draft-owner";
+import { useHoldHint } from "./useHoldHint";
 import { draftKey, readDraft, useDraftPersistence, writeDraft } from "./useDraftPersistence";
 
 function freshDraft(routine: RoutineForEditor | null, tz: string): WorkoutDraft {
@@ -142,6 +143,7 @@ export function LiveWorkoutScreen({
   const [timer, setTimer] = useRestTimer(restTimerKey(key));
   const { clear, cancel } = useDraftPersistence(key, draft, ready && !saved);
   const list = useRef<HTMLElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
   // Al salir ya se escribió (o se borró) lo último, porque `useDraftPersistence` va antes: que el aviso no tarde un segundo en enterarse.
   useEffect(() => notifyLive, []);
 
@@ -149,6 +151,7 @@ export function LiveWorkoutScreen({
 
   useWakeLock();
   useScrollLock();
+  useHoldHint(ready && draft.exercises.length > 0, scroller);
 
   // Entrar: si hay uno a medias se sigue directo, con lo ya hecho plegado.
   useEffect(() => {
@@ -357,7 +360,7 @@ export function LiveWorkoutScreen({
         onFinish={openFinish}
       />
 
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+      <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         <div className="mx-auto max-w-screen-sm px-3 pb-6">
           <section ref={list} aria-label="Ejercicios" className={cn("grid grid-cols-1 gap-2.5", paused && "opacity-45")}>
             {ready &&

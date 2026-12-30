@@ -1,5 +1,7 @@
 /** Cuánto hay que mantener apretado. Menos que el menú contextual del teléfono (unos 500 ms): gana el nuestro. */
 export const LONG_PRESS_MS = 450;
+/** Desde cuándo se muestra que se está manteniendo: un toque corto o el comienzo de un scroll no llegan. */
+export const PRESSING_MS = 150;
 /** Más que esto es un scroll, no un toque. */
 const SLOP = 10;
 
@@ -38,23 +40,37 @@ export function ignoreRelease(win: EventTarget): void {
 
 /**
  * Mantener apretado, sin DOM. `down` al apoyar, `move` al mover, `cancel` al levantar, salir o cancelar.
+ * `onPressing` dice cuándo se está manteniendo, para mostrarlo; se apaga justo antes de `onLong`.
  * `held()` dice si este toque ya se disparó. Del `click` que llega al soltar se ocupa `ignoreRelease`.
  */
-export function longPress(onLong: () => void) {
+export function longPress(onLong: () => void, onPressing?: (on: boolean) => void) {
   let timer: ReturnType<typeof setTimeout> | null = null;
+  let showing: ReturnType<typeof setTimeout> | null = null;
+  let shown = false;
   let fired = false;
   let start = { x: 0, y: 0 };
   const cancel = () => {
     if (timer !== null) clearTimeout(timer);
     timer = null;
+    if (showing !== null) clearTimeout(showing);
+    showing = null;
+    if (shown) {
+      shown = false;
+      onPressing?.(false);
+    }
   };
   return {
     down(x: number, y: number) {
       cancel();
       fired = false;
       start = { x, y };
+      if (onPressing)
+        showing = setTimeout(() => {
+          shown = true;
+          onPressing(true);
+        }, PRESSING_MS);
       timer = setTimeout(() => {
-        timer = null;
+        cancel();
         fired = true;
         onLong();
       }, LONG_PRESS_MS);

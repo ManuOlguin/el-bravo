@@ -1,4 +1,5 @@
 import { defineConfig } from "@playwright/test";
+import { HOLD_HINT_KEY } from "./src/features/workout/hold-hint";
 import { E2E_BASE_URL, E2E_DATABASE_URL, E2E_PORT } from "./e2e/env";
 
 const IPHONE_UA =
@@ -26,6 +27,8 @@ export default defineConfig({
   outputDir: "test-results",
   use: {
     baseURL: E2E_BASE_URL,
+    // El aviso de una sola vez ya salió: tapa lo que hay debajo por unos segundos. Lo prueba `hold-set.spec.ts`.
+    storageState: { cookies: [], origins: [{ origin: E2E_BASE_URL, localStorage: [{ name: HOLD_HINT_KEY, value: "1" }] }] },
     locale: "es-AR",
     timezoneId: "America/Argentina/Buenos_Aires",
     trace: "retain-on-failure",

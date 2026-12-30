@@ -46,7 +46,7 @@ function Seal({ item }: { item: NotificationView }) {
 }
 
 /**
- * Una notificación. Las no leídas llevan fondo y punto. Al tocarla avisa con `onRead` y navega a su `href`.
+ * Una notificación, cada una en su tarjeta. Las no leídas llevan un fondo más claro y punto. Al tocarla avisa con `onRead` y navega a su `href`.
  * El botón de la derecha va fuera del link.
  */
 export function NotificationItem({
@@ -68,7 +68,7 @@ export function NotificationItem({
   };
 
   return (
-    <li className={cn("flex min-h-18 flex-wrap items-center gap-3 rounded-card py-3 pr-4 pl-3", !item.read && "bg-surface-2")}>
+    <li className={cn("flex min-h-18 flex-wrap items-center gap-3 rounded-card py-3 pr-4 pl-3", item.read ? "bg-surface-1" : "bg-surface-3")}>
       <Link
         href={item.href}
         onClick={handleClick}

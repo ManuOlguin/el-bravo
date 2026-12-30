@@ -32,6 +32,10 @@ export const ROW_TONE: Record<SetKind, string> = {
 export const ROW_ALT = "bg-fg/5";
 export const rowTone = (kind: SetKind, alt: boolean) => (alt ? ROW_ALT : ROW_TONE[kind]);
 
+/** La serie mientras se la mantiene apretada: clara y levantada, como el ejercicio que se levanta al ordenar. */
+export const heldRow =
+  "relative z-2 bg-fg text-bg shadow-[0_10px_26px_4px_rgb(0_0_0/0.55)] ring-fg [&_[data-set-hold]_button]:text-bg [&_input]:bg-transparent [&_input]:text-bg [&_input]:placeholder:text-bg [&_span]:text-bg";
+
 /** Cuáles llevan el otro fondo: las normales seguidas alternan y arrancan de nuevo después de una especial. */
 export function altRows(sets: { kind: SetKind }[]): boolean[] {
   let run = 0;

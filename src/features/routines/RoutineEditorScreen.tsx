@@ -8,6 +8,7 @@ import { isPendingExerciseId, referencedPending } from "@/src/features/routines-
 import type { NewExerciseDraft } from "@/src/features/routines-share/types";
 import { draftFromRoutine, newDraft, toRoutineInput, WorkoutDraftError } from "@/src/features/workout/state";
 import { useSort } from "@/src/features/workout/sort";
+import { useHoldHint } from "@/src/features/workout/useHoldHint";
 import { closeSheetThen, useBack, useLeaveGuard, useLeaveTo } from "@/src/lib/nav/back";
 import type { RoutineForEditor, RoutineVisibility } from "@/src/schemas/routine";
 import { createRoutineAction, updateRoutineAction } from "@/src/server/actions/routines";
@@ -48,6 +49,7 @@ export function RoutineEditorScreen({ routine, initial, pendingExercises = [], o
   const [failure, setFailure] = useState<{ text: string; retry: boolean } | null>(null);
   const [sheet, setSheet] = useState<EditorSheet | null>(null);
   const { sortOf, dialog: sortDialog } = useSort(draft.exercises, dispatch);
+  useHoldHint(draft.exercises.length > 0);
   const [picker, setPicker] = useState<{ replace: string | null } | null>(null);
   const nameRef = useRef<HTMLInputElement>(null);
   const addRef = useRef<HTMLButtonElement>(null);

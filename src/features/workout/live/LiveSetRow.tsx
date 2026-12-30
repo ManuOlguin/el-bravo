@@ -2,11 +2,12 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon, Sheet, cn } from "@/src/components/ui";
 import { DropRows, NoWeight } from "../DropRows";
-import { setLabels, setText, type PreviousSetLike } from "../format";
+import { setText, type PreviousSetLike } from "../format";
 import { SetHistoryList } from "../SetHistoryList";
+import { SetHoldZone } from "../SetHoldZone";
 import { SetKindSheet } from "../SetKindSheet";
 import { SetNumberField } from "../SetNumberField";
-import { rowTone, setColumns, setField } from "../set-row-style";
+import { heldRow, rowTone, setColumns, setField } from "../set-row-style";
 import type { ExerciseDraft, SetDraft } from "../state";
 
 /** Los rótulos de las columnas. La letra crece solo hasta donde no se pisan. */
@@ -22,9 +23,9 @@ export function LiveSetHeader({ measure }: { measure: "reps" | "duration" }) {
   );
 }
 
-/** Una serie del entrenamiento en vivo. Un toque en el tilde la da por hecha; el número abre su tipo y la vez pasada, su historial. */
+/** Una serie del entrenamiento en vivo. Un toque en el tilde la da por hecha; el número abre su hoja y la vez pasada, su historial; mantener apretado cualquiera de los dos abre la hoja. */
 export function LiveSetRow({
-  number,
+  label,
   exercise,
   routineName,
   set,
@@ -36,8 +37,8 @@ export function LiveSetRow({
   onToggle,
   onRemove,
 }: {
-  /** Posición, desde 1. */
-  number: number;
+  /** Lo que muestra la fila: "W", "1", "2". La hoja y los avisos la nombran igual. */
+  label: string;
   exercise: ExerciseDraft;
   routineName?: string;
   set: SetDraft;
@@ -54,10 +55,11 @@ export function LiveSetRow({
   const [sheet, setSheet] = useState<"kind" | "history" | null>(null);
   // Las hojas se montan recién con el primer toque: una rutina puede tener decenas de series.
   const [mounted, setMounted] = useState({ kind: false, history: false });
+  const [pressing, setPressing] = useState(false);
   const mainRef = useRef<HTMLInputElement>(null);
   const { name, measureType, tracksWeight } = exercise.exercise;
   const main = measureType === "duration" ? "durationSeconds" : "reps";
-  const of = `serie ${number} de ${name}`;
+  const of = `serie ${label} de ${name}`;
   const done = state === "done";
   // En un dropset, las bajadas de la última vez se ven en sus propias filas.
   const last = previous ? setText({ ...previous, drops: [] }) : "—";
@@ -74,21 +76,23 @@ export function LiveSetRow({
   const lastClass = "ml-1 min-h-12 min-w-0 content-center text-left text-ui-sm leading-tight break-words text-fg-muted";
 
   return (
-    <li className={cn("rounded-key", state === "next" || missing ? "bg-surface-3 ring-2 ring-primary/70" : rowTone(set.kind, alt))}>
+    <li className={cn("rounded-key", pressing ? cn(heldRow, "ring-3") : state === "next" || missing ? "bg-surface-3 ring-2 ring-primary/70" : rowTone(set.kind, alt))}>
       <div className={setColumns}>
-        <button type="button" aria-label={`Tipo de la ${of}`} aria-haspopup="dialog" onClick={() => open("kind")} className="h-12 w-11 justify-self-center rounded-xl font-number text-ui-sm">
-          {setLabels(exercise.sets)[number - 1]}
-        </button>
-        {set.routineSetId ? (
-          <button type="button" aria-label={`Vez pasada, ${last}. Ver historial de la ${of}`} aria-haspopup="dialog" onClick={() => open("history")} className={lastClass}>
-            {last}
+        <SetHoldZone onHold={() => open("kind")} onPressing={setPressing} className="col-span-2 -my-1.5 -mr-[5px] -ml-4 grid grid-cols-subgrid items-center py-1.5 pr-[5px] pl-4">
+          <button type="button" aria-label={`Tipo de la ${of}`} aria-haspopup="dialog" onClick={() => open("kind")} className="h-12 w-11 justify-self-center rounded-xl font-number text-ui-sm">
+            {label}
           </button>
-        ) : (
-          <span className={lastClass}>
-            <span className="sr-only">Vez pasada: </span>
-            {last}
-          </span>
-        )}
+          {set.routineSetId ? (
+            <button type="button" aria-label={`Vez pasada, ${last}. Ver historial de la ${of}`} aria-haspopup="dialog" onClick={() => open("history")} className={lastClass}>
+              {last}
+            </button>
+          ) : (
+            <span className={lastClass}>
+              <span className="sr-only">Vez pasada: </span>
+              {last}
+            </span>
+          )}
+        </SetHoldZone>
         {tracksWeight ? (
           <SetNumberField label={`Kilos, ${of}`} decimals value={set.weightKg} placeholder={previous?.weightKg} onChange={(weightKg) => onChange({ weightKg })} className={field} />
         ) : (
@@ -106,7 +110,7 @@ export function LiveSetRow({
         <button
           type="button"
           aria-pressed={done}
-          aria-label={`Serie ${number} de ${name} hecha`}
+          aria-label={`Serie ${label} de ${name} hecha`}
           data-pressed={done || undefined}
           onClick={() => {
             onToggle();
@@ -129,7 +133,7 @@ export function LiveSetRow({
       )}
       {set.kind === "drop" && (
         <DropRows
-          setNumber={number}
+          setLabel={label}
           exerciseName={name}
           measure={measureType === "duration" ? "duration" : "reps"}
           tracksWeight={tracksWeight}
@@ -141,7 +145,7 @@ export function LiveSetRow({
       {mounted.kind && (
         <SetKindSheet
           open={sheet === "kind"}
-          title={`Serie ${number} · ${name}`}
+          title={`Serie ${label} · ${name}`}
           value={set.kind}
           onPick={(kind) => onChange({ kind })}
           onRemove={onRemove}
@@ -149,7 +153,7 @@ export function LiveSetRow({
         />
       )}
       {mounted.history && set.routineSetId && (
-        <Sheet open={sheet === "history"} onClose={() => setSheet(null)} title={`${name} · Serie ${number}`}>
+        <Sheet open={sheet === "history"} onClose={() => setSheet(null)} title={`${name} · Serie ${label}`}>
           {sheet === "history" ? <SetHistoryList routineSetId={set.routineSetId} routineName={routineName} linkWorkouts={false} /> : null}
         </Sheet>
       )}

@@ -7,7 +7,7 @@ import { blankDrop } from "./state";
 
 /** Las bajadas de un dropset, debajo de su serie y en las mismas columnas. */
 export function DropRows({
-  setNumber,
+  setLabel,
   exerciseName,
   measure,
   tracksWeight,
@@ -16,7 +16,8 @@ export function DropRows({
   log = false,
   onChange,
 }: {
-  setNumber: number;
+  /** Lo que muestra la fila de la serie: "D". */
+  setLabel: string;
   exerciseName: string;
   measure: "reps" | "duration";
   tracksWeight: boolean;
@@ -31,7 +32,7 @@ export function DropRows({
   return (
     <div className="pb-1">
       {drops.map((d, i) => {
-        const of = `bajada ${i + 1} de la serie ${setNumber} de ${exerciseName}`;
+        const of = `bajada ${i + 1} de la serie ${setLabel} de ${exerciseName}`;
         const patch = (p: Partial<DropStep>) => onChange(drops.map((x, j) => (j === i ? { ...x, ...p } : x)));
         const remove = <IconButton label={`Quitar la ${of}`} icon="close" className="w-full min-w-0 text-fg-muted" onClick={() => onChange(drops.filter((_, j) => j !== i))} />;
         return (
@@ -75,7 +76,7 @@ export function DropRows({
           size="sm"
           fullWidth
           icon="plus"
-          aria-label={`Agregar una bajada a la serie ${setNumber} de ${exerciseName}`}
+          aria-label={`Agregar una bajada a la serie ${setLabel} de ${exerciseName}`}
           onClick={() => onChange([...drops, blankDrop()])}
         >
           Bajada
