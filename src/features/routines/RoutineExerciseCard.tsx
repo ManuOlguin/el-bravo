@@ -2,7 +2,7 @@
 import { Button, Card, IconButton, cn } from "@/src/components/ui";
 import { ExerciseNameButton } from "@/src/features/exercises";
 import { holdClass, sortAnchor, useHold, type SortControls } from "@/src/features/workout/sort";
-import type { ExerciseDraft } from "@/src/features/workout/state";
+import type { ExerciseDraft, WorkoutAction } from "@/src/features/workout/state";
 import { restHeader, sharedRest, type EditorAction } from "./editor";
 import type { EditorSheet } from "./EditorSheets";
 import { RoutineSetGrid } from "./RoutineSetGrid";
@@ -13,6 +13,7 @@ export function RoutineExerciseCard({
   isNew,
   dispatch,
   onSheet,
+  undoable,
   sort,
 }: {
   exercise: ExerciseDraft;
@@ -20,6 +21,8 @@ export function RoutineExerciseCard({
   isNew: boolean;
   dispatch: React.Dispatch<EditorAction>;
   onSheet(sheet: EditorSheet): void;
+  /** Ejecuta el cambio y muestra un toast con "Deshacer". */
+  undoable(action: WorkoutAction, message: string): void;
   sort?: SortControls;
 }) {
   const { name } = e.exercise;
@@ -41,7 +44,7 @@ export function RoutineExerciseCard({
           {e.notes}
         </button>
       ) : null}
-      <RoutineSetGrid exercise={e} dispatch={dispatch} onKind={(setKey) => onSheet({ type: "set", key: e.key, setKey })} />
+      <RoutineSetGrid exercise={e} dispatch={dispatch} undoable={undoable} onKind={(setKey) => onSheet({ type: "set", key: e.key, setKey })} />
       <Button variant="secondary" fullWidth icon="plus" className="mt-3" onClick={() => dispatch({ type: "addSet", exerciseKey: e.key })}>
         Serie
       </Button>

@@ -3,6 +3,7 @@ import { renderToStaticMarkup as html } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { LiveExercise } from "./live/LiveExercise";
 import { LogExercise } from "./log/LogExercise";
+import { SetChip } from "./SetChip";
 import type { ExerciseDraft, SetDraft, SetKind } from "./state";
 
 vi.mock("@/src/features/exercises", () => ({ ExerciseNameButton: ({ name }: { name: string }) => name }));
@@ -20,8 +21,17 @@ const exercise = {
 const noop = () => {};
 
 /** Lo que muestra cada número y con qué nombre lo lee el lector de pantalla. */
-const shown = (out: string) => [...out.matchAll(/aria-label="Tipo de la serie (\w+) de Press"[^>]*>(\w+)</g)].map((m) => [m[1], m[2]]);
+const shown = (out: string) => [...out.matchAll(/aria-label="Tipo de la serie (\w+) de Press"[^>]*><span class="([^"]*)">(\w+)</g)].map((m) => [m[1], m[3]]);
 const same = [["W", "W"], ["1", "1"], ["2", "2"], ["3", "3"]];
+
+describe("la ficha del número", () => {
+  it("es un botón de 44 px o más, con fondo y sin borde: no parece un campo", () => {
+    const out = html(h(SetChip, { label: "W", name: "Tipo de la serie W", onClick: noop }));
+    expect(out).toMatch(/<button[^>]*min-h-\[48px\] w-\[44px\]/);
+    expect(out).toMatch(/<span class="[^"]*bg-fg\//);
+    expect(out).not.toMatch(/border|ring|outline/);
+  });
+});
 
 describe("con un calentamiento adelante, cada serie se llama como se ve", () => {
   it("en vivo", () => {

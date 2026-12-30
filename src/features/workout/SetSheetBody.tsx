@@ -8,7 +8,7 @@ export function SetSheetBody({ onRemove, children }: { /** `null`: es la única 
     <>
       {onRemove ? (
         <Button variant="danger" icon="trash" fullWidth onClick={onRemove}>
-          Quitar esta serie
+          Borrar esta serie
         </Button>
       ) : (
         <p className="text-ui-xs text-fg-muted">Es la única serie. Para sacarla, quitá el ejercicio.</p>

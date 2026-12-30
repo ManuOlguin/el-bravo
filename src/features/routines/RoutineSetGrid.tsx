@@ -1,30 +1,35 @@
 "use client";
-import { useState } from "react";
 import { Button, IconButton, NumberInput, cn } from "@/src/components/ui";
 import { KIND_LABEL, setLabels } from "@/src/features/workout/format";
-import { SetHoldZone } from "@/src/features/workout/SetHoldZone";
-import { heldRow } from "@/src/features/workout/set-row-style";
+import { SetChip } from "@/src/features/workout/SetChip";
+import { altRows, rowTone } from "@/src/features/workout/set-row-style";
 import { blankDrop, type ExerciseDraft, type SetDraft, type WorkoutAction } from "@/src/features/workout/state";
+import { SwipeToRemove } from "@/src/features/workout/SwipeToRemove";
 import { MAX_DROPS, type DropStep } from "@/src/lib/sets";
+
+const columns = "grid grid-cols-[44px_minmax(0,1fr)_minmax(0,1fr)] items-center gap-[8px]";
 
 type Values = { weightKg: number | null; reps: number | null; durationSeconds: number | null };
 
+// `leading-none`: con el renglón más alto, el campo se pasa 1 px, corre por dentro y se come el primer scroll que empieza ahí.
 const cell =
-  "min-w-0 [&_input]:min-h-12 [&_input]:rounded-[14px] [&_input]:px-1 [&_input]:text-center [&_input]:font-number [&_input]:text-[min(1.125rem,6.4vw)] [&_input]:normal-nums [&_input]:shadow-[inset_0_0_0_2px_var(--color-outline)]";
+  "min-w-0 [&_input]:min-h-12 [&_input]:rounded-[14px] [&_input]:px-1 [&_input]:text-center [&_input]:font-number [&_input]:text-[min(1.125rem,6.4vw)] [&_input]:leading-none [&_input]:normal-nums [&_input]:shadow-[inset_0_0_0_2px_var(--color-outline)]";
 
 /** Las series de un ejercicio: tipo, kilos y reps (o segundos). */
 export function RoutineSetGrid({
   exercise: e,
   dispatch,
+  undoable,
   onKind,
 }: {
   exercise: ExerciseDraft;
   dispatch: React.Dispatch<WorkoutAction>;
+  /** Ejecuta el cambio y muestra un toast con "Deshacer". */
+  undoable(action: WorkoutAction, message: string): void;
   onKind(setKey: string): void;
 }) {
   const labels = setLabels(e.sets);
-  /** La serie que se está manteniendo apretada. */
-  const [pressing, setPressing] = useState<string | null>(null);
+  const alt = altRows(e.sets);
   const { tracksWeight } = e.exercise;
   const byTime = e.exercise.measureType === "duration";
   const valueKey = byTime ? "durationSeconds" : "reps";
@@ -53,8 +58,8 @@ export function RoutineSetGrid({
   );
 
   return (
-    <div className="mt-2 grid grid-cols-[44px_minmax(0,1fr)_minmax(0,1fr)] items-center gap-[8px]">
-      <span className="contents text-center text-ui-xs font-semibold text-on-tone">
+    <div className="mt-2 grid grid-cols-1 gap-[8px]">
+      <span className={cn(columns, "px-[6px] text-center text-ui-xs font-semibold text-on-tone")}>
         <span>Serie</span>
         <span>Kilos</span>
         <span>{byTime ? "Segundos" : "Reps"}</span>
@@ -65,18 +70,14 @@ export function RoutineSetGrid({
         const setDrops = (drops: DropStep[]) => patch({ drops });
         return (
           // Las bajadas van adentro: son de esta serie.
-          <div key={s.key} className={cn("col-span-full grid grid-cols-subgrid items-center gap-y-[8px] rounded-[14px]", pressing === s.key && cn(heldRow, "ring-[5px]"))}>
-            <SetHoldZone onHold={() => onKind(s.key)} onPressing={(on) => setPressing(on ? s.key : null)} className="-mr-[8px] -ml-4 pr-[8px] pl-4">
-              <button
-                type="button"
-                aria-haspopup="dialog"
-                aria-label={`Serie ${label}, ${KIND_LABEL[s.kind]}. Cambiar tipo`}
-                onClick={() => onKind(s.key)}
-                className="grid min-h-12 w-[44px] place-items-center justify-self-center rounded-[14px] font-number text-ui-sm active:bg-fg/12"
-              >
-                {label}
-              </button>
-            </SetHoldZone>
+          <SwipeToRemove
+            key={s.key}
+            label={`la serie ${label} de ${e.exercise.name}`}
+            onRemove={e.sets.length > 1 ? () => undoable({ type: "removeSet", exerciseKey: e.key, setKey: s.key }, `Borraste la serie ${label}.`) : null}
+            // El mismo tinte por tipo que en vivo.
+            className={cn(columns, "rounded-key p-[6px]", rowTone(s.kind, alt[i]))}
+          >
+            <SetChip label={label} name={`Serie ${label}, ${KIND_LABEL[s.kind]}. Cambiar tipo`} onClick={() => onKind(s.key)} />
             {inputs(s, `serie ${label}`, patch)}
             {s.kind === "drop" ? (
               <>
@@ -105,7 +106,7 @@ export function RoutineSetGrid({
                 ) : null}
               </>
             ) : null}
-          </div>
+          </SwipeToRemove>
         );
       })}
     </div>

@@ -24,7 +24,6 @@ import { WorkoutDraftError, defaultStart, draftFromActivity, isEmptySet, newDraf
 import { SubmitWorkoutScreen } from "./SubmitWorkoutScreen";
 import type { CategoryOption, RoutineOption } from "./types";
 import { undoRemoval } from "./undo";
-import { useHoldHint } from "./useHoldHint";
 import { draftKey, isDraftDirty, logDraftId, useDraftPersistence } from "./useDraftPersistence";
 
 type EditInitial = { input: ActivityInput & { id: string }; exercises: ExerciseSummary[]; photos: GridPhoto[] };
@@ -65,7 +64,6 @@ export function LogWorkoutScreen({
     };
   });
   const { sortOf, dialog: sortDialog } = useSort(draft.exercises, dispatch);
-  useHoldHint(draft.exercises.length > 0);
   /** Cómo empezó la pantalla: mientras no se toque nada, no hay nada que guardar. */
   const [initialDraft] = useState(draft);
   const today = defaultStart(nowMs, null, tz).localDate;

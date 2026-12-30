@@ -3,12 +3,13 @@ import { useEffect, useRef, useState } from "react";
 import { Icon, Sheet, cn } from "@/src/components/ui";
 import { DropRows, NoWeight } from "../DropRows";
 import { setText, type PreviousSetLike } from "../format";
+import { SetChip } from "../SetChip";
 import { SetHistoryList } from "../SetHistoryList";
-import { SetHoldZone } from "../SetHoldZone";
 import { SetKindSheet } from "../SetKindSheet";
 import { SetNumberField } from "../SetNumberField";
-import { heldRow, rowTone, setColumns, setField } from "../set-row-style";
+import { rowTone, setColumns, setField } from "../set-row-style";
 import type { ExerciseDraft, SetDraft } from "../state";
+import { SwipeToRemove } from "../SwipeToRemove";
 
 /** Los rótulos de las columnas. La letra crece solo hasta donde no se pisan. */
 export function LiveSetHeader({ measure }: { measure: "reps" | "duration" }) {
@@ -23,7 +24,7 @@ export function LiveSetHeader({ measure }: { measure: "reps" | "duration" }) {
   );
 }
 
-/** Una serie del entrenamiento en vivo. Un toque en el tilde la da por hecha; el número abre su hoja y la vez pasada, su historial; mantener apretado cualquiera de los dos abre la hoja. */
+/** Una serie del entrenamiento en vivo. Un toque en el tilde la da por hecha; el número abre su hoja y la vez pasada, su historial. */
 export function LiveSetRow({
   label,
   exercise,
@@ -55,7 +56,6 @@ export function LiveSetRow({
   const [sheet, setSheet] = useState<"kind" | "history" | null>(null);
   // Las hojas se montan recién con el primer toque: una rutina puede tener decenas de series.
   const [mounted, setMounted] = useState({ kind: false, history: false });
-  const [pressing, setPressing] = useState(false);
   const mainRef = useRef<HTMLInputElement>(null);
   const { name, measureType, tracksWeight } = exercise.exercise;
   const main = measureType === "duration" ? "durationSeconds" : "reps";
@@ -76,12 +76,14 @@ export function LiveSetRow({
   const lastClass = "ml-1 min-h-12 min-w-0 content-center text-left text-ui-sm leading-tight break-words text-fg-muted";
 
   return (
-    <li className={cn("rounded-key", pressing ? cn(heldRow, "ring-3") : state === "next" || missing ? "bg-surface-3 ring-2 ring-primary/70" : rowTone(set.kind, alt))}>
-      <div className={setColumns}>
-        <SetHoldZone onHold={() => open("kind")} onPressing={setPressing} className="col-span-2 -my-1.5 -mr-[5px] -ml-4 grid grid-cols-subgrid items-center py-1.5 pr-[5px] pl-4">
-          <button type="button" aria-label={`Tipo de la ${of}`} aria-haspopup="dialog" onClick={() => open("kind")} className="h-12 w-11 justify-self-center rounded-xl font-number text-ui-sm">
-            {label}
-          </button>
+    <li>
+      <SwipeToRemove
+        label={`la ${of}`}
+        onRemove={onRemove}
+        className={cn("rounded-key", state === "next" || missing ? "bg-surface-3 ring-2 ring-primary/70" : rowTone(set.kind, alt))}
+      >
+        <div className={setColumns}>
+          <SetChip label={label} name={`Tipo de la ${of}`} onClick={() => open("kind")} />
           {set.routineSetId ? (
             <button type="button" aria-label={`Vez pasada, ${last}. Ver historial de la ${of}`} aria-haspopup="dialog" onClick={() => open("history")} className={lastClass}>
               {last}
@@ -92,56 +94,56 @@ export function LiveSetRow({
               {last}
             </span>
           )}
-        </SetHoldZone>
-        {tracksWeight ? (
-          <SetNumberField label={`Kilos, ${of}`} decimals value={set.weightKg} placeholder={previous?.weightKg} onChange={(weightKg) => onChange({ weightKg })} className={field} />
-        ) : (
-          <NoWeight />
-        )}
-        <SetNumberField
-          label={`${main === "reps" ? "Repeticiones" : "Segundos"}, ${of}`}
-          value={set[main]}
-          placeholder={previous?.[main]}
-          invalid={!!missing}
-          inputRef={mainRef}
-          onChange={(v) => onChange({ [main]: v })}
-          className={field}
-        />
-        <button
-          type="button"
-          aria-pressed={done}
-          aria-label={`Serie ${label} de ${name} hecha`}
-          data-pressed={done || undefined}
-          onClick={() => {
-            onToggle();
-            // Tocar otra vez sin haber contestado vuelve a llevar al campo.
-            if (missing) mainRef.current?.focus();
-          }}
-          className={cn(
-            "key mb-0 grid h-12 min-w-0 place-items-center rounded-[14px]",
-            // Hecha no se hunde: con fondo en la fila quedaría corrida hacia abajo.
-            done ? "transform-none! bg-primary/20 text-primary [--key-edge:transparent]" : state === "next" && !missing ? "key-primary" : "key-secondary border-2 border-outline text-fg-muted"
+          {tracksWeight ? (
+            <SetNumberField label={`Kilos, ${of}`} decimals value={set.weightKg} placeholder={previous?.weightKg} onChange={(weightKg) => onChange({ weightKg })} className={field} />
+          ) : (
+            <NoWeight />
           )}
-        >
-          <Icon name="check" size={26} />
-        </button>
-      </div>
-      {missing && (
-        <p role="alert" className="px-3 pb-2.5 text-right text-ui-sm font-semibold">
-          {missing === "reps" ? "¿Cuántas hiciste?" : "¿Cuántos segundos aguantaste?"}
-        </p>
-      )}
-      {set.kind === "drop" && (
-        <DropRows
-          setLabel={label}
-          exerciseName={name}
-          measure={measureType === "duration" ? "duration" : "reps"}
-          tracksWeight={tracksWeight}
-          drops={set.drops}
-          previous={previous?.drops}
-          onChange={(drops) => onChange({ drops })}
-        />
-      )}
+          <SetNumberField
+            label={`${main === "reps" ? "Repeticiones" : "Segundos"}, ${of}`}
+            value={set[main]}
+            placeholder={previous?.[main]}
+            invalid={!!missing}
+            inputRef={mainRef}
+            onChange={(v) => onChange({ [main]: v })}
+            className={field}
+          />
+          <button
+            type="button"
+            aria-pressed={done}
+            aria-label={`Serie ${label} de ${name} hecha`}
+            data-pressed={done || undefined}
+            onClick={() => {
+              onToggle();
+              // Tocar otra vez sin haber contestado vuelve a llevar al campo.
+              if (missing) mainRef.current?.focus();
+            }}
+            className={cn(
+              "key mb-0 grid h-12 min-w-0 place-items-center rounded-[14px]",
+              // Hecha no se hunde: con fondo en la fila quedaría corrida hacia abajo.
+              done ? "transform-none! bg-primary/20 text-primary [--key-edge:transparent]" : state === "next" && !missing ? "key-primary" : "key-secondary border-2 border-outline text-fg-muted"
+            )}
+          >
+            <Icon name="check" size={26} />
+          </button>
+        </div>
+        {missing && (
+          <p role="alert" className="px-3 pb-2.5 text-right text-ui-sm font-semibold">
+            {missing === "reps" ? "¿Cuántas hiciste?" : "¿Cuántos segundos aguantaste?"}
+          </p>
+        )}
+        {set.kind === "drop" && (
+          <DropRows
+            setLabel={label}
+            exerciseName={name}
+            measure={measureType === "duration" ? "duration" : "reps"}
+            tracksWeight={tracksWeight}
+            drops={set.drops}
+            previous={previous?.drops}
+            onChange={(drops) => onChange({ drops })}
+          />
+        )}
+      </SwipeToRemove>
       {mounted.kind && (
         <SetKindSheet
           open={sheet === "kind"}

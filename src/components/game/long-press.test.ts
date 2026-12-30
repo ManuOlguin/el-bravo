@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ignoreRelease, LONG_PRESS_MS, longPress, PRESSING_MS } from "./long-press";
+import { ignoreRelease, LONG_PRESS_MS, longPress } from "./long-press";
 
 describe("longPress", () => {
   beforeEach(() => vi.useFakeTimers());
@@ -29,37 +29,6 @@ describe("longPress", () => {
     vi.advanceTimersByTime(LONG_PRESS_MS);
     expect(onLong).not.toHaveBeenCalled();
     expect(press.held()).toBe(false);
-  });
-
-  it("avisa que se está manteniendo recién después de un toque corto, y que terminó al dispararse", () => {
-    const calls: string[] = [];
-    const press = longPress(
-      () => calls.push("largo"),
-      (on) => calls.push(on ? "apretando" : "ya no")
-    );
-    press.down(10, 10);
-    vi.advanceTimersByTime(PRESSING_MS - 1);
-    expect(calls).toEqual([]);
-    vi.advanceTimersByTime(1);
-    expect(calls).toEqual(["apretando"]);
-    vi.advanceTimersByTime(LONG_PRESS_MS - PRESSING_MS);
-    expect(calls).toEqual(["apretando", "ya no", "largo"]);
-    press.cancel();
-    expect(calls).toHaveLength(3);
-  });
-
-  it("levantar o correr el dedo apaga el aviso; un toque corto ni lo prende", () => {
-    const pressing = vi.fn();
-    const press = longPress(() => {}, pressing);
-    press.down(10, 10);
-    vi.advanceTimersByTime(PRESSING_MS - 20);
-    press.cancel();
-    vi.advanceTimersByTime(LONG_PRESS_MS);
-    expect(pressing).not.toHaveBeenCalled();
-    press.down(10, 10);
-    vi.advanceTimersByTime(PRESSING_MS);
-    press.move(10, 40);
-    expect(pressing.mock.calls).toEqual([[true], [false]]);
   });
 
   it("si el dedo se corre más de 10 px (un scroll) se cancela; un temblor, no", () => {

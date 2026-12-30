@@ -9,10 +9,10 @@ const noop = () => {};
 describe("la hoja de una serie", () => {
   it("quitar es un botón de peligro y va antes que los tipos", () => {
     const out = html(h(SetKindSheet, { open: false, title: "Serie 3 · Press", value: "normal", onPick: noop, onRemove: noop, onClose: noop }));
-    const order = ["Quitar esta serie", "Tipo de serie", "Normal", "Al fallo (F)"].map((t) => out.indexOf(t));
+    const order = ["Borrar esta serie", "Tipo de serie", "Normal", "Al fallo (F)"].map((t) => out.indexOf(t));
     expect(order.every((at) => at > 0)).toBe(true);
     expect(order).toEqual([...order].sort((a, b) => a - b));
-    expect(out).toMatch(/<button[^>]*key-danger[^>]*>(?:(?!<\/button>).)*Quitar esta serie/);
+    expect(out).toMatch(/<button[^>]*key-danger[^>]*>(?:(?!<\/button>).)*Borrar esta serie/);
   });
   it("si no se puede quitar, en ese lugar dice por qué", () => {
     const out = html(h(SetSheetBody, { onRemove: null, children: "tipos" }));

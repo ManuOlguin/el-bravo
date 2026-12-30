@@ -132,7 +132,7 @@ export function LiveExercise({
               const r = onSetDone(ex, i);
               setAsking(r.ok ? null : { setKey: set.key, field: r.missing });
             }}
-            onRemove={() => undoable({ type: "removeSet", exerciseKey: ex.key, setKey: set.key }, `Quitaste la serie ${labels[i]}.`)}
+            onRemove={() => undoable({ type: "removeSet", exerciseKey: ex.key, setKey: set.key }, `Borraste la serie ${labels[i]}.`)}
           />
         ))}
       </ul>

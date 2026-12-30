@@ -5,12 +5,13 @@ import { ExerciseNameButton } from "@/src/features/exercises";
 import { isPendingExerciseId } from "@/src/features/routines-share/match";
 import { DropRows, NoWeight } from "../DropRows";
 import { setLabels, type PreviousSetLike } from "../format";
-import { SetHoldZone } from "../SetHoldZone";
+import { SetChip } from "../SetChip";
 import { SetKindSheet } from "../SetKindSheet";
 import { SetNumberField } from "../SetNumberField";
-import { heldRow, logColumns, setField } from "../set-row-style";
+import { altRows, logColumns, rowTone, setField } from "../set-row-style";
 import { holdClass, sortAnchor, useHold, type SortControls } from "../sort";
 import { isEmptySet, type ExerciseDraft, type SetDraft, type WorkoutAction } from "../state";
+import { SwipeToRemove } from "../SwipeToRemove";
 
 type Props = {
   exercise: ExerciseDraft;
@@ -20,11 +21,10 @@ type Props = {
   undoable(action: WorkoutAction, message: string): void;
 };
 
-function LogSetRow({ exercise: ex, set, label, previous, dispatch, undoable, errorOf }: Omit<Props, "previous"> & { set: SetDraft; label: string; previous?: PreviousSetLike; errorOf(field: string): string | undefined }) {
+function LogSetRow({ exercise: ex, set, label, alt, previous, dispatch, undoable, errorOf }: Omit<Props, "previous"> & { set: SetDraft; label: string; /** Una de cada dos normales seguidas. */ alt: boolean; previous?: PreviousSetLike; errorOf(field: string): string | undefined }) {
   const [kindOpen, setKindOpen] = useState(false);
   // La hoja se monta recién con el primer toque: puede haber decenas de series.
   const [mounted, setMounted] = useState(false);
-  const [pressing, setPressing] = useState(false);
   const openKind = () => {
     setMounted(true);
     setKindOpen(true);
@@ -33,59 +33,52 @@ function LogSetRow({ exercise: ex, set, label, previous, dispatch, undoable, err
   const main = measureType === "duration" ? "durationSeconds" : "reps";
   const of = `serie ${label} de ${name}`;
   const change = (patch: Partial<Omit<SetDraft, "key">>) => dispatch({ type: "updateSet", exerciseKey: ex.key, setKey: set.key, patch });
+  const remove = () => undoable({ type: "removeSet", exerciseKey: ex.key, setKey: set.key }, `Borraste la serie ${label}.`);
   const error = errorOf("weightKg") ?? errorOf(main) ?? errorOf("drops");
   return (
-    <li className={cn(pressing && cn(heldRow, "rounded-[14px] ring-[5px]"))}>
-      <div className={logColumns}>
-        <SetHoldZone onHold={openKind} onPressing={setPressing} className="-mr-2 -ml-2.5 pr-2 pl-2.5">
-          <button
-            type="button"
-            aria-label={`Tipo de la ${of}`}
-            aria-haspopup="dialog"
-            onClick={openKind}
-            className="h-12 w-11 rounded-xl font-number text-ui-sm"
-          >
-            {label}
-          </button>
-        </SetHoldZone>
-        {tracksWeight ? (
-          <SetNumberField label={`Kilos, ${of}`} decimals value={set.weightKg} placeholder={previous?.weightKg} invalid={!!errorOf("weightKg")} onChange={(weightKg) => change({ weightKg })} className={setField()} />
-        ) : (
-          <NoWeight />
+    <li>
+      <SwipeToRemove label={`la ${of}`} onRemove={remove} className={cn("rounded-key p-1.5", rowTone(set.kind, alt))}>
+        <div className={logColumns}>
+          <SetChip label={label} name={`Tipo de la ${of}`} onClick={openKind} />
+          {tracksWeight ? (
+            <SetNumberField label={`Kilos, ${of}`} decimals value={set.weightKg} placeholder={previous?.weightKg} invalid={!!errorOf("weightKg")} onChange={(weightKg) => change({ weightKg })} className={setField()} />
+          ) : (
+            <NoWeight />
+          )}
+          <SetNumberField
+            label={`${main === "reps" ? "Repeticiones" : "Segundos"}, ${of}`}
+            value={set[main]}
+            placeholder={previous?.[main]}
+            invalid={!!errorOf(main)}
+            onChange={(v) => change({ [main]: v })}
+            className={setField()}
+          />
+        </div>
+        {error && (
+          <p role="alert" className="py-1 text-right text-ui-xs font-semibold text-danger-text">
+            {error}
+          </p>
         )}
-        <SetNumberField
-          label={`${main === "reps" ? "Repeticiones" : "Segundos"}, ${of}`}
-          value={set[main]}
-          placeholder={previous?.[main]}
-          invalid={!!errorOf(main)}
-          onChange={(v) => change({ [main]: v })}
-          className={setField()}
-        />
-      </div>
-      {error && (
-        <p role="alert" className="py-1 text-right text-ui-xs font-semibold text-danger-text">
-          {error}
-        </p>
-      )}
-      {set.kind === "drop" && (
-        <DropRows
-          log
-          setLabel={label}
-          exerciseName={name}
-          measure={measureType === "duration" ? "duration" : "reps"}
-          tracksWeight={tracksWeight}
-          drops={set.drops}
-          previous={previous?.drops}
-          onChange={(drops) => change({ drops })}
-        />
-      )}
+        {set.kind === "drop" && (
+          <DropRows
+            log
+            setLabel={label}
+            exerciseName={name}
+            measure={measureType === "duration" ? "duration" : "reps"}
+            tracksWeight={tracksWeight}
+            drops={set.drops}
+            previous={previous?.drops}
+            onChange={(drops) => change({ drops })}
+          />
+        )}
+      </SwipeToRemove>
       {mounted && (
         <SetKindSheet
           open={kindOpen}
           title={`Serie ${label} · ${name}`}
           value={set.kind}
           onPick={(kind) => change({ kind })}
-          onRemove={() => undoable({ type: "removeSet", exerciseKey: ex.key, setKey: set.key }, `Quitaste la serie ${label}.`)}
+          onRemove={remove}
           onClose={() => setKindOpen(false)}
         />
       )}
@@ -112,6 +105,7 @@ export function LogExercise({
   const sent = ex.sets.filter((s) => !isEmptySet(s));
   const hold = useHold(sort?.hold);
   const labels = setLabels(ex.sets);
+  const alt = altRows(ex.sets);
   const items: ActionMenuItem[] = [
     ...(sort ? [{ id: "sort", label: "Ordenar", onSelect: sort.open }] : []),
     { id: "remove", label: "Quitar", danger: true, onSelect: () => undoable({ type: "removeExercise", key: ex.key }, `Quitaste ${name}.`) },
@@ -122,7 +116,7 @@ export function LogExercise({
         <h3 {...hold} {...sortAnchor} className={cn("-my-2 min-w-0 flex-1 py-2 font-title text-ui-md break-words", holdClass)}>{isPendingExerciseId(id) ? name : <ExerciseNameButton exerciseId={id} name={name} />}</h3>
         <ActionMenu label={`Opciones de ${name}`} title={name} items={items} className="-mt-3" />
       </div>
-      <div aria-hidden="true" className={cn(logColumns, "mt-1 text-[length:min(var(--text-ui-xs),15px)] text-fg-muted")}>
+      <div aria-hidden="true" className={cn(logColumns, "mt-1 px-1.5 text-[length:min(var(--text-ui-xs),15px)] text-fg-muted")}>
         <span />
         <span className="text-center">Kilos</span>
         <span className="text-center">{measureType === "duration" ? "Seg." : "Reps"}</span>
@@ -134,6 +128,7 @@ export function LogExercise({
             exercise={ex}
             set={set}
             label={labels[i]}
+            alt={alt[i]}
             previous={previous?.[i]}
             dispatch={dispatch}
             undoable={undoable}

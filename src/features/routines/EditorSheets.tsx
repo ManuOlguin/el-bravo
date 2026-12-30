@@ -1,11 +1,10 @@
 "use client";
-import { Button, Field, Sheet, SheetOption, Textarea, toast } from "@/src/components/ui";
+import { Button, Field, Sheet, SheetOption, Textarea } from "@/src/components/ui";
 import { ExerciseInfoBody } from "@/src/features/exercises";
 import { isPendingExerciseId } from "@/src/features/routines-share/match";
 import { setLabels } from "@/src/features/workout/format";
 import { SetSheetBody } from "@/src/features/workout/SetSheetBody";
 import type { ExerciseDraft, WorkoutAction, WorkoutDraft } from "@/src/features/workout/state";
-import { undoRemoval } from "@/src/features/workout/undo";
 import { KIND_OPTIONS, restHeader, restOptions, sharedRest, type EditorAction } from "./editor";
 
 export type EditorSheet = { type: "exercise" | "rest" | "note" | "info"; key: string } | { type: "set"; key: string; setKey: string };
@@ -18,32 +17,34 @@ type Props = {
   /** Abre la lista para ordenar, con este marcado. Sin él hay un solo ejercicio. */
   onSort?(exerciseKey: string): void;
   dispatch: React.Dispatch<EditorAction>;
+  /** Ejecuta el cambio y muestra un toast con "Deshacer". */
+  undoable(action: WorkoutAction, message: string): void;
 };
+
+const labelOf = (e: ExerciseDraft, setKey: string) => setLabels(e.sets)[e.sets.findIndex((s) => s.key === setKey)] ?? "";
 
 const titleOf = (e: ExerciseDraft, sheet: EditorSheet) => {
   if (sheet.type === "rest") return "Descanso entre series";
   if (sheet.type === "note") return `Nota fija · ${e.exercise.name}`;
-  if (sheet.type === "set") return `Serie ${setLabels(e.sets)[e.sets.findIndex((s) => s.key === sheet.setKey)] ?? ""} · ${e.exercise.name}`;
+  if (sheet.type === "set") return `Serie ${labelOf(e, sheet.setKey)} · ${e.exercise.name}`;
   return e.exercise.name;
 };
 
 /** Las hojas del editor. Es siempre la misma `Sheet`: pasar del menú al descanso cambia lo de adentro y no suma otra entrada al historial. */
-export function EditorSheets({ draft, sheet, onSheet, onReplace, onSort, dispatch }: Props) {
+export function EditorSheets({ draft, sheet, onSheet, onReplace, onSort, dispatch, undoable }: Props) {
   const e = draft.exercises.find((x) => x.key === sheet?.key);
   const open = !!sheet && !!e;
   return (
     <Sheet open={open} onClose={() => onSheet(null)} title={open ? titleOf(e, sheet) : "Ejercicio"}>
-      {open ? <Content {...{ draft, sheet, onSheet, onReplace, onSort, dispatch, e }} /> : null}
+      {open ? <Content {...{ sheet, onSheet, onReplace, onSort, dispatch, undoable, e }} /> : null}
     </Sheet>
   );
 }
 
-function Content({ draft, sheet, onSheet, onReplace, onSort, dispatch, e }: Props & { sheet: EditorSheet; e: ExerciseDraft }) {
+function Content({ sheet, onSheet, onReplace, onSort, dispatch, undoable, e }: Omit<Props, "draft"> & { sheet: EditorSheet; e: ExerciseDraft }) {
   const close = () => onSheet(null);
-  const removed = (message: string, action: WorkoutAction) => {
-    const undo = undoRemoval(draft, action);
-    dispatch(action);
-    toast.success(message, undo ? { action: { label: "Deshacer", onClick: () => dispatch(undo) } } : undefined);
+  const remove = (action: WorkoutAction, message: string) => {
+    undoable(action, message);
     close();
   };
 
@@ -85,7 +86,7 @@ function Content({ draft, sheet, onSheet, onReplace, onSort, dispatch, e }: Prop
     const set = e.sets.find((s) => s.key === sheet.setKey);
     if (!set) return null;
     return (
-      <SetSheetBody onRemove={e.sets.length > 1 ? () => removed("Quitaste la serie", { type: "removeSet", exerciseKey: e.key, setKey: set.key }) : null}>
+      <SetSheetBody onRemove={e.sets.length > 1 ? () => remove({ type: "removeSet", exerciseKey: e.key, setKey: set.key }, `Borraste la serie ${labelOf(e, set.key)}.`) : null}>
         {KIND_OPTIONS.map((k) => (
           <SheetOption
             key={k.kind}
@@ -131,7 +132,7 @@ function Content({ draft, sheet, onSheet, onReplace, onSort, dispatch, e }: Prop
         Cambiar ejercicio
       </SheetOption>
       <div className="mt-2">
-        <SheetOption danger onClick={() => removed(`Quitaste ${e.exercise.name}`, { type: "removeExercise", key: e.key })}>
+        <SheetOption danger onClick={() => remove({ type: "removeExercise", key: e.key }, `Quitaste ${e.exercise.name}`)}>
           Quitar
         </SheetOption>
       </div>

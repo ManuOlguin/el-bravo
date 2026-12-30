@@ -6,9 +6,9 @@ import { ExercisePicker, pickedToast } from "@/src/features/exercises";
 import { refreshCatalogIfLoaded } from "@/src/features/exercises/useExerciseCatalog";
 import { isPendingExerciseId, referencedPending } from "@/src/features/routines-share/match";
 import type { NewExerciseDraft } from "@/src/features/routines-share/types";
-import { draftFromRoutine, newDraft, toRoutineInput, WorkoutDraftError } from "@/src/features/workout/state";
+import { draftFromRoutine, newDraft, toRoutineInput, WorkoutDraftError, type WorkoutAction } from "@/src/features/workout/state";
 import { useSort } from "@/src/features/workout/sort";
-import { useHoldHint } from "@/src/features/workout/useHoldHint";
+import { undoRemoval } from "@/src/features/workout/undo";
 import { closeSheetThen, useBack, useLeaveGuard, useLeaveTo } from "@/src/lib/nav/back";
 import type { RoutineForEditor, RoutineVisibility } from "@/src/schemas/routine";
 import { createRoutineAction, updateRoutineAction } from "@/src/server/actions/routines";
@@ -49,7 +49,6 @@ export function RoutineEditorScreen({ routine, initial, pendingExercises = [], o
   const [failure, setFailure] = useState<{ text: string; retry: boolean } | null>(null);
   const [sheet, setSheet] = useState<EditorSheet | null>(null);
   const { sortOf, dialog: sortDialog } = useSort(draft.exercises, dispatch);
-  useHoldHint(draft.exercises.length > 0);
   const [picker, setPicker] = useState<{ replace: string | null } | null>(null);
   const nameRef = useRef<HTMLInputElement>(null);
   const addRef = useRef<HTMLButtonElement>(null);
@@ -120,6 +119,12 @@ export function RoutineEditorScreen({ routine, initial, pendingExercises = [], o
     });
   };
 
+  const undoable = (action: WorkoutAction, message: string) => {
+    const undo = undoRemoval(draft, action);
+    dispatch(action);
+    toast.success(message, undo ? { action: { label: "Deshacer", onClick: () => dispatch(undo) } } : undefined);
+  };
+
   const replacing = draft.exercises.find((e) => e.key === picker?.replace);
 
   return (
@@ -173,6 +178,7 @@ export function RoutineEditorScreen({ routine, initial, pendingExercises = [], o
             isNew={isPendingExerciseId(e.exercise.id)}
             dispatch={dispatch}
             onSheet={setSheet}
+            undoable={undoable}
             sort={sortOf(e.key)}
           />
         ))}
@@ -229,7 +235,7 @@ export function RoutineEditorScreen({ routine, initial, pendingExercises = [], o
           </Button>
         </div>
       </Sheet>
-      <EditorSheets draft={draft} sheet={sheet} onSheet={setSheet} onReplace={(key) => setPicker({ replace: key })} onSort={draft.exercises.length > 1 ? (key) => sortOf(key)?.open() : undefined} dispatch={dispatch} />
+      <EditorSheets draft={draft} sheet={sheet} onSheet={setSheet} onReplace={(key) => setPicker({ replace: key })} onSort={draft.exercises.length > 1 ? (key) => sortOf(key)?.open() : undefined} dispatch={dispatch} undoable={undoable} />
       {sortDialog}
       <ExercisePicker
         open={picker !== null}

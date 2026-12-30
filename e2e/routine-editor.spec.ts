@@ -200,7 +200,7 @@ test("deshacer repone la serie sin pisar lo que editaste después", async ({ pag
   const kilos = (n: number) => page.getByLabel(`Kilos de la serie ${n}`, { exact: true });
   await kilos(2).fill("40");
   await page.getByRole("button", { name: /^Serie 2, Normal/ }).click();
-  await page.getByRole("button", { name: "Quitar esta serie" }).click();
+  await page.getByRole("button", { name: "Borrar esta serie" }).click();
   await expect(kilos(3)).toHaveCount(0);
   await kilos(1).fill("50");
   await page.getByRole("button", { name: "Deshacer" }).click();

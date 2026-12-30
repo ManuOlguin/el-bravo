@@ -3,10 +3,11 @@ import type { SetKind } from "./state";
 
 /**
  * Columnas de una serie: tipo, vez pasada, kilos, repeticiones y tilde. Los campos miden 44 px o más de ancho a 320.
- * La primera es angosta a propósito: el botón del tipo (44 px) sobresale hacia el margen.
+ * A 320 la primera es angosta a propósito: la ficha del tipo (44 px) sobresale hacia el margen. Desde 360 entra entera
+ * y queda con aire a la izquierda.
  */
 export const setColumns =
-  "grid items-center gap-1 p-1.5 grid-cols-[30px_minmax(0,1fr)_60px_46px_46px] min-[360px]:gap-[5px] min-[360px]:grid-cols-[36px_minmax(0,1fr)_66px_52px_52px]";
+  "grid items-center gap-1 p-1.5 grid-cols-[30px_minmax(0,1fr)_60px_46px_46px] min-[360px]:gap-[5px] min-[360px]:grid-cols-[44px_minmax(0,1fr)_66px_52px_52px]";
 
 /** Al registrar algo ya hecho no hay vez pasada ni tilde: tipo, kilos y repeticiones. */
 export const logColumns = "grid grid-cols-[44px_minmax(0,1fr)_minmax(0,1fr)] items-center gap-2";
@@ -31,10 +32,6 @@ export const ROW_TONE: Record<SetKind, string> = {
 /** Una de cada dos normales: apenas otro gris, para seguir la fila con el ojo. */
 export const ROW_ALT = "bg-fg/5";
 export const rowTone = (kind: SetKind, alt: boolean) => (alt ? ROW_ALT : ROW_TONE[kind]);
-
-/** La serie mientras se la mantiene apretada: clara y levantada, como el ejercicio que se levanta al ordenar. */
-export const heldRow =
-  "relative z-2 bg-fg text-bg shadow-[0_10px_26px_4px_rgb(0_0_0/0.55)] ring-fg [&_[data-set-hold]_button]:text-bg [&_input]:bg-transparent [&_input]:text-bg [&_input]:placeholder:text-bg [&_span]:text-bg";
 
 /** Cuáles llevan el otro fondo: las normales seguidas alternan y arrancan de nuevo después de una especial. */
 export function altRows(sets: { kind: SetKind }[]): boolean[] {
