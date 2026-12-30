@@ -1,8 +1,12 @@
 // Sin "server-only": scripts/migrate-v2-data.ts lo importa desde tsx (fuera de Next).
 import { prisma } from "@/src/lib/db";
+// No importar de "stats/index": trae "server-only" y rompe los scripts con tsx.
+import { getGoalHistory } from "@/src/server/stats/goal";
+import { weekCountsDaysFrom } from "@/src/server/stats/week-config";
 import { computeMetric, isMetricKey, type MetricActivity, type MetricParams } from "./metrics";
 import { evaluateBadge, type BadgeDef } from "./evaluate";
 import type { BadgeChange } from "./types";
+import { BADGE_UNIT } from "./units";
 
 type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
 
@@ -13,7 +17,7 @@ function muscleGroupsOf(muscles: { percentage: number; muscle: { groupKey: strin
   return [...byGroup.entries()].map(([groupKey, percentage]) => ({ groupKey, percentage }));
 }
 
-async function loadMetricActivities(tx: Tx, userId: string): Promise<MetricActivity[]> {
+export async function loadMetricActivities(tx: Tx, userId: string): Promise<MetricActivity[]> {
   const rows = await tx.activity.findMany({
     where: { userId },
     select: {
@@ -76,16 +80,17 @@ export async function recomputeUserBadges(userId: string): Promise<BadgeChange[]
       // Lock por usuario: dos recálculos concurrentes se serializan y el diff queda consistente.
       const locked = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM User WHERE id = ${userId} FOR UPDATE`;
       if (locked.length === 0) return [];
-      const user = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { timezone: true, weeklyGoal: true } });
+      const user = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { timezone: true } });
 
-      const [activities, defs, existing] = await Promise.all([
+      const [activities, defs, existing, goals] = await Promise.all([
         loadMetricActivities(tx, userId),
         loadBadgeDefs(tx),
         tx.userBadge.findMany({ where: { userId } }),
+        getGoalHistory(userId, tx),
       ]);
       const prev = new Map(existing.map((ub) => [ub.badgeId, ub]));
       const now = new Date();
-      const ctx = { activities, timezone: user.timezone, weeklyGoal: user.weeklyGoal, now };
+      const ctx = { activities, timezone: user.timezone, goals, countsDaysFrom: weekCountsDaysFrom(), now };
 
       const changes: BadgeChange[] = [];
       for (const def of defs) {
@@ -113,6 +118,8 @@ export async function recomputeUserBadges(userId: string): Promise<BadgeChange[]
             progressBefore,
             progressAfter: state.progress,
             nextThreshold: state.nextThreshold,
+            maxLevel: state.maxLevel,
+            unit: BADGE_UNIT[def.metric],
           });
         }
       }

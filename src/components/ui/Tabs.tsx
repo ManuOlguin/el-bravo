@@ -19,7 +19,7 @@ export function Tabs<T extends string = string>({
 }) {
   return (
     <div className={cn("no-scrollbar max-w-full overflow-x-auto", className)}>
-      <div role="tablist" aria-label={ariaLabel} className="inline-flex min-w-full gap-1 rounded-xl bg-surface-2 p-1">
+      <div role="tablist" aria-label={ariaLabel} className="inline-flex min-w-full gap-1 rounded-key bg-well p-1">
         {tabs.map((t) => {
           const selected = t.id === value;
           return (
@@ -30,10 +30,10 @@ export function Tabs<T extends string = string>({
               aria-selected={selected}
               onClick={() => onChange(t.id)}
               className={cn(
-                "h-9 flex-1 shrink-0 rounded-lg px-3 text-sm font-semibold whitespace-nowrap",
-                "transition-[transform,background-color,color] duration-100 active:scale-[0.97]",
-                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
-                selected ? "bg-surface-3 text-fg shadow-card" : "text-fg-muted hover:text-fg"
+                "min-h-11 flex-1 shrink-0 rounded-[14px] px-3 text-ui-sm whitespace-nowrap transition-colors duration-100",
+                // El contenedor recorta: el foco se dibuja hacia adentro.
+                "focus-visible:-outline-offset-3",
+                selected ? "bg-surface-3 font-bold text-fg" : "font-semibold text-fg-muted hover:text-fg"
               )}
             >
               {t.label}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COOLDOWN_MS, endMsFor, isResumable, lastSetAt, liveStatus, needsEndConfirmation } from "./live-session";
+import { COOLDOWN_MS, durationFor, freshStart, endMsFor, isResumable, lastSetAt, liveStatus, minutesUntil, needsEndConfirmation, pausedMinutesUntil } from "./live-session";
 import { newDraft, type SetDraft, type WorkoutDraft } from "./state";
 
 const MIN = 60_000;
@@ -76,10 +76,66 @@ describe("endMsFor", () => {
 });
 
 describe("isResumable", () => {
-  it("con series tildadas siempre; sin tildar solo si lo empezó hace menos de 1 h", () => {
-    expect(isResumable(live([START + MIN]), START + 10 * 60 * MIN, 1)).toBe(true);
-    expect(isResumable(live([null]), START + 20 * MIN, 0)).toBe(true);
-    expect(isResumable(live([null]), START + 90 * MIN, 0)).toBe(false);
+  const ofRoutine = (setsAt: (number | null)[]) => ({ ...live(setsAt), routineId: "r1" });
+  it("con rutina: con series tildadas siempre; sin tildar solo si lo empezó hace menos de 1 h", () => {
+    expect(isResumable(ofRoutine([START + MIN]), START + 10 * 60 * MIN, 1)).toBe(true);
+    expect(isResumable(ofRoutine([null]), START + 20 * MIN, 0)).toBe(true);
+    expect(isResumable(ofRoutine([null]), START + 90 * MIN, 0)).toBe(false);
     expect(isResumable({ ...live([]), mode: "log" }, START, 0)).toBe(false);
+  });
+  it("en blanco: con un ejercicio siempre, porque la lista no está en ningún otro lado", () => {
+    expect(isResumable(live([null]), START + 90 * MIN, 0)).toBe(true);
+    expect(isResumable({ ...live([]), exercises: [] }, START + 90 * MIN, 0)).toBe(false);
+  });
+});
+
+describe("freshStart", () => {
+  const blank = { ...live([null, null]), pauses: [{ atMs: START + MIN, resumedAtMs: null }] };
+  it("en blanco, sin nada tildado y pasada la hora: queda la lista y el reloj empieza ahora, sin pausas", () => {
+    const now = START + 20 * 60 * MIN;
+    expect(freshStart(blank, now)).toEqual({ ...blank, startedAtMs: now, pauses: [] });
+  });
+  it("no toca uno de hace menos de una hora, con algo tildado, de una rutina o que no es en vivo", () => {
+    const now = START + 90 * MIN;
+    expect(freshStart(blank, START + 60 * MIN)).toBe(blank);
+    for (const d of [live([START + MIN, null]), { ...blank, routineId: "r1" }, { ...blank, mode: "log" as const }]) expect(freshStart(d, now)).toBe(d);
+  });
+});
+
+describe("con pausas", () => {
+  const paused = (d: WorkoutDraft, pauses: [number, number | null][]): WorkoutDraft => ({
+    ...d,
+    pauses: pauses.map(([a, b]) => ({ atMs: START + a * MIN, resumedAtMs: b === null ? null : START + b * MIN })),
+  });
+
+  it("el reloj no cuenta la pausa", () => {
+    const s = liveStatus(paused(live([START + 10 * MIN, START + 60 * MIN]), [[20, 35]]), START + 63 * MIN);
+    expect(s).toMatchObject({ nowMs: START + 63 * MIN, elapsedMs: 48 * MIN, pausedMs: 15 * MIN, pausedSinceMs: null, stale: false });
+  });
+
+  it("en pausa: dice desde cuándo y el reloj queda quieto", () => {
+    const d = paused(live([START + 10 * MIN, START + 38 * MIN]), [[40, null]]);
+    expect(liveStatus(d, START + 50 * MIN)).toMatchObject({ elapsedMs: 40 * MIN, pausedSinceMs: START + 40 * MIN });
+    expect(liveStatus(d, START + 55 * MIN).elapsedMs).toBe(40 * MIN);
+  });
+
+  it("en pausa durante horas: sigue valiendo la hora sin series, y el fin sugerido descuenta solo las pausas anteriores", () => {
+    const d = paused(live([START + 10 * MIN, START + 30 * MIN]), [[15, 20], [32, null]]);
+    const s = liveStatus(d, START + 5 * 60 * MIN);
+    expect(s.stale).toBe(true);
+    expect(s.suggestedEndMs).toBe(START + 30 * MIN + COOLDOWN_MS);
+    // 35 minutos de reloj, menos 5 de la primera pausa y 3 de la abierta, que se corta en el fin elegido.
+    expect(minutesUntil(s, s.suggestedEndMs)).toBe(27);
+    expect(pausedMinutesUntil(s, s.suggestedEndMs)).toBe(8);
+    expect(durationFor({ kind: "suggested" }, s)).toBe(27);
+    // "Recién": todo lo que pasó después de pausar no cuenta.
+    expect(durationFor({ kind: "now" }, s)).toBe(27);
+    expect(durationFor({ kind: "custom", minutes: 60 }, s)).toBe(60);
+    expect(durationFor({ kind: "custom", minutes: 900 }, s)).toBe(300); // "Otra duración" no pasa el reloj, como siempre
+  });
+
+  it("largo se mide sobre lo entrenado, no sobre el reloj", () => {
+    const d = paused(live([START + 195 * MIN]), [[10, 100]]);
+    expect(liveStatus(d, START + 200 * MIN)).toMatchObject({ elapsedMs: 110 * MIN, long: false });
   });
 });

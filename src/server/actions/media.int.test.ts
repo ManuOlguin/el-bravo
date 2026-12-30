@@ -284,6 +284,21 @@ describe("media actions", () => {
       expect(rows.map((m) => m.position)).toEqual([0, 1, 2, 3]);
     });
 
+    it("reporte: confirma la foto sin tocar la del perfil", async () => {
+      const { user, other } = await fixtures();
+      await prisma.user.update({ where: { id: user.id }, data: { photoUrl: `${BASE}/avatars/${user.id}/old.webp` } });
+      await loginAs(user);
+      const created = await createUploadAction({ kind: "report" }, webp);
+      if (!created.ok) throw new Error(created.error);
+      const { key } = created.data;
+      expect(key.startsWith(`reports/${user.id}/`)).toBe(true);
+      bucketHas({ [key]: 1000, [thumbKeyFor(key)]: 100 });
+      expect(await confirmUploadAction({ kind: "report" }, key, meta)).toEqual({ ok: true, data: { url: `${BASE}/${key}` }, message: "Foto guardada" });
+      expect((await prisma.user.findUniqueOrThrow({ where: { id: user.id } })).photoUrl).toBe(`${BASE}/avatars/${user.id}/old.webp`);
+      expect(del).not.toHaveBeenCalled();
+      expect((await confirmUploadAction({ kind: "report" }, `reports/${other.id}/abc.webp`, meta)).ok).toBe(false);
+    });
+
     it("avatar: actualiza photoUrl y borra el anterior si era del bucket propio", async () => {
       const { user } = await fixtures();
       const oldKey = `avatars/${user.id}/old.webp`;

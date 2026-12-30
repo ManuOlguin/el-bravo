@@ -15,6 +15,12 @@ const PUBLIC = [
   /^\/sw\.js$/,
 ];
 const AUTH_PAGES = [/^\/login$/, /^\/register$/];
+
+/** El link de invitación con código muestra una vista previa sin cuenta; sin código, pide sesión. */
+function isPublic(url: URL) {
+  if (url.pathname === "/groups/join") return !!url.searchParams.get("code");
+  return PUBLIC.some((r) => r.test(url.pathname));
+}
 const COOKIE = process.env.JWT_COOKIE_NAME || "elbravo_token";
 
 async function isLoggedIn(req: NextRequest) {
@@ -48,7 +54,7 @@ export async function proxy(req: NextRequest) {
     }
     return NextResponse.redirect(new URL("/home", req.url));
   }
-  if (PUBLIC.some((r) => r.test(pathname)) || loggedIn) {
+  if (isPublic(req.nextUrl) || loggedIn) {
     return NextResponse.next({ request: { headers: reqHeaders } });
   }
   if (pathname.startsWith("/api/")) {

@@ -57,7 +57,7 @@ describe("ringFraction / progressLabel", () => {
 
 describe("splitBadgeChanges", () => {
   const ch = (code: string, lb: number, la: number, pb: number, pa: number): BadgeChange => ({
-    code, name: code, iconKey: null, levelBefore: lb, levelAfter: la, progressBefore: pb, progressAfter: pa, nextThreshold: 10,
+    code, name: code, iconKey: null, levelBefore: lb, levelAfter: la, progressBefore: pb, progressAfter: pa, nextThreshold: 10, maxLevel: 4,
   });
 
   it("separa subidas de nivel y hasta 3 avances; ignora bajas", () => {

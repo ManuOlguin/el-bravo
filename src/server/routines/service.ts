@@ -1,17 +1,19 @@
 import "server-only";
 import { Prisma } from "@prisma/client";
+import { personName } from "@/src/lib/person";
 import { prisma } from "@/src/lib/db";
 import { parseDrops } from "@/src/lib/sets";
 import { AuthError } from "@/src/server/auth/errors";
 import { primaryGroupKeyOf, visibleTo } from "@/src/server/exercises/catalog";
+import type { MuscleWeight } from "@/src/components/game";
 import { copyRoutineName, planExerciseCopies } from "./copy-plan";
+import { routineMuscles } from "./muscles";
 import { buildVisibleNameIndex } from "@/src/server/exercises/name-index";
 import { slugify } from "@/prisma/seed/slugify";
 import { normalize } from "@/src/features/exercises/search";
 import { isPendingExerciseId, PENDING_PREFIX } from "@/src/features/routines-share/match";
 import { GROUP_KEYS, type ExerciseSummary } from "@/src/features/exercises/types";
 import {
-  FALLBACK_AUTHOR_NAME,
   routineInputSchema,
   routinesBatchSchema,
   type RoutineForEditor,
@@ -19,7 +21,6 @@ import {
   type RoutineView,
   type RoutineVisibility,
 } from "@/src/schemas/routine";
-import type { ActivityInput } from "@/src/schemas/workout";
 
 /**
  * Rutinas v2 (W2-1 Task 2): ejercicios ordenados con series objetivo individuales.
@@ -59,12 +60,15 @@ export function toExerciseSummary(e: ExerciseRow): ExerciseSummary {
     measureType: e.measureType,
     equipment: e.equipment,
     tracksWeight: e.tracksWeight,
-    primaryGroupKey: primaryGroupKeyOf(e.muscles.map((m) => ({ percentage: m.percentage, groupKey: m.muscle.groupKey }))),
+    primaryGroupKey: primaryGroupKeyOf(sharesOf(e.muscles)),
     mediaUrl: e.mediaUrl,
   };
 }
 
 export { exerciseSummarySelect };
+
+type MuscleRow = { percentage: number; muscle: { groupKey: string } };
+const sharesOf = (muscles: MuscleRow[]) => muscles.map((m) => ({ percentage: m.percentage, groupKey: m.muscle.groupKey }));
 
 async function assertOwner(db: Tx | typeof prisma, userId: string, routineId: string) {
   const r = await db.routine.findUnique({ where: { id: routineId }, select: { userId: true } });
@@ -245,7 +249,7 @@ export async function updateRoutine(userId: string, routineId: string, raw: Rout
 }
 
 const copySourceInclude = {
-  user: { select: { name: true, isActive: true } },
+  user: { select: { id: true, name: true, isActive: true } },
   exercises: {
     orderBy: { position: "asc" },
     include: {
@@ -332,7 +336,7 @@ export async function copyRoutine(userId: string, routineId: string): Promise<{ 
           visibility: "private",
           // Duplicar una propia conserva la atribución del original; copiar de otro apunta a esa rutina y su autor.
           copiedFromRoutineId: own ? src.copiedFromRoutineId : src.id,
-          copiedFromUserName: own ? src.copiedFromUserName : (src.user.name ?? FALLBACK_AUTHOR_NAME).slice(0, 80),
+          copiedFromUserName: own ? src.copiedFromUserName : personName(src.user).slice(0, 80),
         },
         select: { id: true },
       });
@@ -425,6 +429,7 @@ export async function getPublicRoutine(viewerId: string, routineId: string): Pro
     copiedFromUserName: r.copiedFromUserName,
     owner: { id: r.user.id, name: r.user.name, photoUrl: r.user.photoUrl },
     isOwner,
+    muscles: routineMuscles(r.exercises.map((e) => ({ sets: e.sets.length, muscles: sharesOf(e.exercise.muscles) }))),
   };
 }
 
@@ -452,9 +457,10 @@ export type RoutineSummary = {
   groupKeys: string[];
   visibility: RoutineVisibility;
   copiedFromUserName: string | null;
+  muscles: MuscleWeight[];
 };
 
-export type RoutineListItem = RoutineSummary & { lastUsedAt: Date | null };
+export type RoutineListItem = RoutineSummary & { lastUsedAt: Date | null; uses: number };
 
 const groupOrder = (k: string) => {
   const i = (GROUP_KEYS as readonly string[]).indexOf(k);
@@ -464,7 +470,7 @@ const groupOrder = (k: string) => {
 function toRoutineSummary(r: RoutineSummaryRow): RoutineSummary {
   const keys = new Set<string>();
   for (const e of r.exercises) {
-    const k = primaryGroupKeyOf(e.exercise.muscles.map((m) => ({ percentage: m.percentage, groupKey: m.muscle.groupKey })));
+    const k = primaryGroupKeyOf(sharesOf(e.exercise.muscles));
     if (k) keys.add(k);
   }
   return {
@@ -475,6 +481,7 @@ function toRoutineSummary(r: RoutineSummaryRow): RoutineSummary {
     groupKeys: [...keys].sort((a, b) => groupOrder(a) - groupOrder(b) || a.localeCompare(b)),
     visibility: r.visibility,
     copiedFromUserName: r.copiedFromUserName,
+    muscles: routineMuscles(r.exercises.map((e) => ({ sets: e._count.sets, muscles: sharesOf(e.exercise.muscles) }))),
   };
 }
 
@@ -486,15 +493,47 @@ export async function listRoutines(userId: string): Promise<RoutineListItem[]> {
     by: ["routineId"],
     where: { userId, routineId: { in: routines.map((r) => r.id) } },
     _max: { startedAt: true },
+    _count: { _all: true },
   });
-  const lastUsed = new Map(used.map((u) => [u.routineId, u._max.startedAt]));
+  const usage = new Map(used.map((u) => [u.routineId, { last: u._max.startedAt, uses: u._count._all }]));
   return routines
-    .map((r) => ({ item: { ...toRoutineSummary(r), lastUsedAt: lastUsed.get(r.id) ?? null }, createdAt: r.createdAt }))
+    .map((r) => ({ item: { ...toRoutineSummary(r), lastUsedAt: usage.get(r.id)?.last ?? null, uses: usage.get(r.id)?.uses ?? 0 }, createdAt: r.createdAt }))
     .sort(
       (a, b) =>
         (b.item.lastUsedAt?.getTime() ?? 0) - (a.item.lastUsedAt?.getTime() ?? 0) || b.createdAt.getTime() - a.createdAt.getTime()
     )
     .map((x) => x.item);
+}
+
+export type RoutineCardItem = RoutineListItem & { usualMinutes: number | null };
+
+const USUAL_SAMPLE = 5;
+
+/** `listRoutines` más lo que suele durar cada una: la mediana de sus últimas cinco veces. */
+export async function listRoutineCards(userId: string): Promise<RoutineCardItem[]> {
+  const routines = await listRoutines(userId);
+  return Promise.all(
+    routines.map(async (r) => {
+      if (!r.lastUsedAt) return { ...r, usualMinutes: null };
+      const last = await prisma.activity.findMany({
+        where: { userId, routineId: r.id }, orderBy: { startedAt: "desc" }, take: USUAL_SAMPLE, select: { durationMinutes: true },
+      });
+      const sorted = last.map((a) => a.durationMinutes).sort((a, b) => a - b);
+      return { ...r, usualMinutes: sorted[Math.floor(sorted.length / 2)] ?? null };
+    })
+  );
+}
+
+/** Cuándo la hizo por última vez `userId`. */
+export async function getRoutineLastUse(userId: string, routineId: string): Promise<Date | null> {
+  const last = await prisma.activity.findFirst({ where: { userId, routineId }, orderBy: { startedAt: "desc" }, select: { startedAt: true } });
+  return last?.startedAt ?? null;
+}
+
+/** Solo la visibilidad: no pasa por `updateRoutine`, que reescribe los ejercicios. */
+export async function setRoutineVisibility(userId: string, routineId: string, visibility: RoutineVisibility): Promise<void> {
+  await assertOwner(prisma, userId, routineId);
+  await prisma.routine.update({ where: { id: routineId }, data: { visibility } });
 }
 
 /** Sección "Rutinas" de un perfil ajeno: solo las públicas (y nada si el autor está desactivado). Sin último uso. */
@@ -506,45 +545,4 @@ export async function listPublicRoutines(ownerId: string): Promise<RoutineSummar
     select: routineSummarySelect,
   });
   return rows.map(toRoutineSummary);
-}
-
-/**
- * "Actualizar la rutina con estos valores": las series hechas pasan a ser los objetivos.
- * Conserva nombre y notas de la rutina y de cada ejercicio (las del entrenamiento son de ese día) y sus ids, para no
- * perder el historial; si todas las series de un ejercicio tienen el mismo descanso,
- * queda como descanso del ejercicio.
- */
-export async function updateRoutineFromWorkout(userId: string, routineId: string, activity: ActivityInput): Promise<void> {
-  const current = await prisma.routine.findUnique({
-    where: { id: routineId },
-    select: { userId: true, name: true, notes: true, exercises: { orderBy: { position: "asc" }, select: { id: true, exerciseId: true, notes: true } } },
-  });
-  if (!current || current.userId !== userId) throw new AuthError("NOT_FOUND");
-  const exercises = activity.exercises.filter((e) => e.sets.length > 0);
-  if (exercises.length === 0) throw new RoutineError("El entrenamiento no tiene series para copiar a la rutina.");
-  const input: RoutineInput = {
-    name: current.name,
-    notes: current.notes,
-    exercises: exercises.map((e) => {
-      const rests = e.sets.map((s) => s.restSeconds ?? null);
-      const shared = rests.every((r) => r === rests[0]);
-      const own = current.exercises.find((r) => r.id === e.routineExerciseId) ?? current.exercises.find((r) => r.exerciseId === e.exerciseId);
-      return {
-        id: own?.id,
-        exerciseId: e.exerciseId,
-        notes: own?.notes ?? null,
-        restSeconds: shared ? rests[0] : null,
-        sets: e.sets.map((s) => ({
-          id: s.routineSetId,
-          kind: s.kind,
-          targetReps: s.reps,
-          targetDurationSeconds: s.durationSeconds,
-          targetWeightKg: s.weightKg,
-          targetDrops: s.drops,
-          restSeconds: shared ? null : (s.restSeconds ?? null),
-        })),
-      };
-    }),
-  };
-  await updateRoutine(userId, routineId, input);
 }

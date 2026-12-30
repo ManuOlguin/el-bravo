@@ -43,3 +43,11 @@ export function normalizeTo100(values: number[], step = SHARE_STEP): number[] {
   }
   return out.map((u) => u * unit);
 }
+
+type Share = { muscleId: string; percentage: number };
+
+/** Lo que se manda al crear: el reparto si lo hay; si no, el músculo principal entero. */
+export function sharesFor(main: string | null, split: Share[] | null): Share[] {
+  if (split) return split;
+  return main ? [{ muscleId: main, percentage: 100 }] : [];
+}

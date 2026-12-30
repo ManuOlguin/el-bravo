@@ -32,8 +32,11 @@ const items: FeedItem[] = [
     categoryName: "Fuerza",
     startedAt: new Date("2026-10-31T21:30:00Z"),
     durationMinutes: 75,
-    thumbUrl: null,
-    photoUrl: null,
+    categorySlug: "strength",
+    title: "Tren superior",
+    photos: [],
+    metWeek: true,
+    publicNote: "Volví después de la lesión y la rodilla aguantó. Sentadilla a 90.",
     reactions: sampleReactions,
   },
   {
@@ -42,8 +45,11 @@ const items: FeedItem[] = [
     categoryName: "Running",
     startedAt: new Date("2026-10-30T10:05:00Z"),
     durationMinutes: 42,
-    thumbUrl: null,
-    photoUrl: null,
+    categorySlug: "running",
+    title: "Running",
+    photos: [],
+    metWeek: false,
+    publicNote: null,
     reactions: [],
   },
 ];
@@ -53,9 +59,9 @@ export function SocialSection({ Section }: { Section: (p: { title: string; child
   return (
     <Section title="Social (W1-4)">
       <div className="space-y-2">
-        <p className="text-xs text-fg-subtle">ReactionBar (tocá, “+”, o mantené apretado un chip)</p>
+        <p className="text-ui-xs text-fg-subtle">ReactionBar (tocá una ficha o “+”; mantenela apretada para ver quién reaccionó)</p>
         <ReactionBar activityId="demo-bar" initial={sampleReactions} viewer={viewer} action={fakeToggle()} />
-        <p className="text-xs text-fg-subtle">ReactionBar con error simulado (se revierte con toast)</p>
+        <p className="text-ui-xs text-fg-subtle">ReactionBar con error simulado (se revierte con toast)</p>
         <ReactionBar activityId="demo-fail" initial={[]} viewer={viewer} action={fakeToggle(true)} />
       </div>
       <ul className="space-y-3">

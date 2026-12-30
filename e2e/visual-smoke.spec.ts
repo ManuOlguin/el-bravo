@@ -38,7 +38,7 @@ test("páginas principales con sesión", async ({ page }, testInfo) => {
     ["/groups/new", "groups-new"],
     [`/group/${bravos.id}`, "group"],
     [`/group/${bravos.id}/settings`, "group-settings"],
-    [`/group/${bravos.id}/season/${bravos.seasonId}`, "season"],
+    [`/group/${bravos.id}/season/${bravos.publishedSeasonId}`, "season-reveal"],
     [`/group/${bravos.id}/season/${bravos.seasonId}/edit`, "season-edit"],
     [`/group/${bravos.id}/season/new`, "season-new"],
     ["/workout/new", "workout-new"],
@@ -58,12 +58,15 @@ test("páginas principales con sesión", async ({ page }, testInfo) => {
     ["/settings/notifications", "settings-notifications"],
   ];
   for (const [path, name] of pages) await check(page, testInfo, path, name);
+  // La primera vez se ve la entrega; ya vista, los resultados.
+  await page.evaluate((id) => localStorage.setItem(`season-revealed:${id}`, "1"), bravos.publishedSeasonId);
+  await check(page, testInfo, `/group/${bravos.id}/season/${bravos.publishedSeasonId}`, "season-results");
 });
 
 test("la hoja del ejercicio ofrece el 3D y un aviso de cierre viejo no la cierra", async ({ page }) => {
   await login(page, "ana");
   await page.goto(`/routines/${creds().routines.anaPush}/live`);
-  await page.getByRole("button", { name: "Cómo se hace Press de Banca" }).click();
+  await page.getByRole("heading", { name: "Press de Banca", exact: true }).getByRole("button").click();
   const sheet = page.getByRole("dialog", { name: "Press de Banca" });
   // Sin tocarlo: el modelo necesita WebGL, que no se prueba acá.
   await expect(sheet.getByRole("button", { name: "Ver en 3D" })).toBeVisible();

@@ -1,7 +1,7 @@
 // Fotos (§5.8): compresión en el cliente, subida directa al bucket y visualización.
 export { PhotoUploader } from "./PhotoUploader";
 export { PendingPhotoPicker } from "./PendingPhotoPicker";
-export { PhotoGrid } from "./PhotoGrid";
+export { PhotoGrid, PhotoViewer } from "./PhotoGrid";
 export type { GridPhoto } from "./PhotoGrid";
 export { uploadFile, uploadPendingPhotos } from "./upload";
 export type { UploadedMedia } from "./upload";

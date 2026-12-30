@@ -41,6 +41,9 @@ const eslintConfig = defineConfig([
     // Worktrees de agentes y salidas de scripts
     ".claude/**",
     "scripts/out/**",
+    // Salidas de Playwright
+    "playwright-report/**",
+    "test-results/**",
     // Código de terceros copiado tal cual
     "src/vendor/**",
   ]),

@@ -1,160 +1,133 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
-import { Avatar, Card, LinkButton, PageHeader, Pill } from "@/src/components/ui";
-import { ExerciseInfoButton, ExerciseThumb } from "@/src/features/exercises";
-import { PhotoGrid } from "@/src/features/media";
+import { notFound, redirect } from "next/navigation";
+import { Avatar, Card, Icon, LinkButton, PageHeader } from "@/src/components/ui";
 import { ReactionBar } from "@/src/features/social/ReactionBar";
-import { categoryIcon } from "@/src/features/workout/category-icons";
 import { DeleteWorkoutButton } from "@/src/features/workout/DeleteWorkoutButton";
-import { KIND_LABEL, displayReason, formatSeconds, setLabels, setText } from "@/src/features/workout/format";
-import { getWorkoutDetail } from "@/src/features/workout/server/queries";
-import { WorkoutSummaryStats } from "@/src/features/workout/WorkoutResult";
-import { formatDateTime } from "@/src/lib/time";
+import { JustSaved } from "@/src/features/workout/detail/JustSaved";
+import { WorkoutExercises } from "@/src/features/workout/detail/WorkoutExercises";
+import { WorkoutNumbers } from "@/src/features/workout/detail/WorkoutNumbers";
+import { WorkoutPhotos } from "@/src/features/workout/detail/WorkoutPhotos";
+import { WeekPoints, WorkoutPoints, WorkoutTotals } from "@/src/features/workout/detail/WorkoutPoints";
+import { audienceText } from "@/src/features/workout/audience-text";
+import { formatVolume, whenText } from "@/src/features/workout/format";
+import { WorkoutNoteRows } from "@/src/features/workout/notes/WorkoutNoteRows";
+import { getAudience } from "@/src/features/workout/server/audience";
+import { getWorkoutPoints, getWorkoutTotals } from "@/src/features/workout/server/points";
+import { getWorkoutRoutineChanges } from "@/src/features/workout/server/routine-changes";
+import { getWorkoutFor } from "@/src/features/workout/server/viewer";
+import { hasProfile, personName, toWho } from "@/src/lib/person";
+import { plural } from "@/src/lib/plural";
+import { setVolumeKg } from "@/src/lib/sets";
+import { formatDuration } from "@/src/lib/time";
+import { categoryLabel } from "@/src/server/activities/category-label";
 import { requirePageUser } from "@/src/server/auth/dal";
-import { getActivityPoints } from "@/src/server/scoring";
-import { canViewUserActivities, getReactionSummaries } from "@/src/server/social/reactions";
+import { weekMetIds } from "@/src/server/social/feed";
+import { getReactionSummaries } from "@/src/server/social/reactions";
 
 export const metadata: Metadata = { title: "Entrenamiento" };
 
-export default async function WorkoutPage({ params }: { params: Promise<{ id: string }> }) {
+const HOUR_MS = 3_600_000;
+const requestTime = () => Date.now();
+
+/** La pantalla de un entrenamiento, propio o ajeno. Con `?just=1`, recién guardado, es también el resumen. */
+export default async function WorkoutPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ just?: string; mixed?: string }> }) {
   const viewer = await requirePageUser();
-  const { id } = await params;
-  const w = await getWorkoutDetail(id);
-  // Mismo permiso que las reacciones: dueño, seguidor o compañero de grupo. Si no, 404 (no filtra existencia).
-  if (!w || !(await canViewUserActivities(viewer.id, w.userId))) notFound();
-  const isOwner = w.userId === viewer.id;
-  const tz = w.user.timezone;
+  const [{ id }, { just, mixed }] = await Promise.all([params, searchParams]);
+  const w = await getWorkoutFor(viewer.id, id);
+  if (!w) notFound(); // sin permiso o no existe: lo mismo, para no decir cuál
+  const own = w.userId === viewer.id;
+  const now = requestTime();
+  const justSaved = just === "1" && own && now - w.createdAt.getTime() < HOUR_MS;
+  // El resumen es de un rato: después el mismo link abre el detalle común, con su barra.
+  if (just !== undefined && !justSaved) redirect(`/workout/${w.id}`);
 
-  const [pointsMap, reactions] = await Promise.all([getActivityPoints([w.id]), getReactionSummaries([w.id], viewer.id)]);
-  const points = (pointsMap.get(w.id) ?? []).map((p) => {
-    const meta = w.points.find((x) => x.seasonId === p.seasonId);
-    return { ...p, seasonName: meta?.seasonName ?? "Temporada", groupId: meta?.groupId, groupName: meta?.groupName ?? "", sharedDay: !!meta?.sharedDay };
-  });
+  // De uno ajeno se pide solo el total: el desglose y las pistas son del dueño, y ni siquiera viajan.
+  const [points, totals, reactions, changes, audience, weekMet] = await Promise.all([
+    own ? getWorkoutPoints(w.id, viewer.id) : [],
+    own ? [] : getWorkoutTotals(w.id, viewer.id, new Date(now)),
+    getReactionSummaries([w.id], viewer.id),
+    justSaved && !mixed ? getWorkoutRoutineChanges(viewer.id, w.id) : null,
+    own ? getAudience(viewer.id) : null,
+    own ? weekMetIds([w]) : null,
+  ]);
 
-  let sets = 0;
-  let volumeKg = 0;
-  for (const e of w.exercises) {
-    for (const s of e.sets) {
-      sets++;
-      if (s.reps !== null && s.weightKg !== null) volumeKg += s.reps * s.weightKg;
-    }
-  }
+  const activity = categoryLabel(w);
+  const name = w.routine?.name ?? activity;
+  const duration = formatDuration(w.durationMinutes);
+  const sets = w.exercises.flatMap((e) => e.sets);
+  const volumeKg = sets.reduce((n, s) => n + setVolumeKg(s), 0);
+  const facts = [
+    ...(w.exercises.length > 0 ? [plural(w.exercises.length, "ejercicio", "ejercicios"), plural(sets.length, "serie", "series")] : [duration]),
+    ...(volumeKg > 0 ? [formatVolume(volumeKg)] : []),
+  ].join(" · ");
+  const profile = own ? "/profile" : hasProfile(w.user) ? `/u/${w.userId}` : undefined;
+  const audienceLine = audience && audienceText(audience.names.map((n) => personName(n)), audience.total);
+  // Con la letra muy grande, el texto baja debajo de la cara en vez de cortarse.
+  const personRow = "flex flex-wrap items-center gap-3";
+  const person = (
+    <>
+      <Avatar who={toWho(w.user, viewer.id)} size="md" />
+      <span className="max-w-full min-w-min flex-1">
+        <b className="block text-ui-md break-words">{personName(w.user)}</b>
+        <span className="block text-ui-sm text-on-tone">{facts}</span>
+      </span>
+    </>
+  );
 
   return (
-    <div className="space-y-4">
+    <div>
       <PageHeader
-        back={isOwner ? "/profile" : `/u/${w.userId}`}
-        title={
-          <span className="flex items-center gap-2">
-            <span aria-hidden="true">{categoryIcon(w.activityCategory.slug)}</span>
-            {w.activityCategory.name}
-          </span>
-        }
-        subtitle={formatDateTime(w.startedAt, tz)}
+        title={own ? name : `${name} de ${personName(w.user)}`}
+        detail={[...(w.routine ? [activity] : []), whenText(w.startedAt, w.user.timezone, new Date(now)), duration].join(" · ")}
+        parent={justSaved ? "/home" : (profile ?? "/home")}
       />
+      <div className="grid grid-cols-1 gap-2.5">
+        {justSaved && (
+          <JustSaved activityId={w.id} audience={audienceLine} photoCount={w.media.length} notes={{ title: name, publicNote: w.publicNote, privateNote: w.notes }} routine={changes} />
+        )}
+        {own && !justSaved && (
+          <Card as="section" title="Tus notas" label="Tus notas" className="grid grid-cols-1 gap-2.5">
+            <WorkoutNoteRows activityId={w.id} title={name} publicNote={w.publicNote} privateNote={w.notes} audience={audienceLine} />
+          </Card>
+        )}
+        <WorkoutPhotos photos={w.media} />
 
-      {!isOwner && (
-        <Link href={`/u/${w.user.id}`} className="flex items-center gap-3 rounded-card p-1 transition-colors hover:bg-surface-1">
-          <Avatar src={w.user.photoUrl} name={w.user.name} size="sm" />
-          <span className="font-semibold">{w.user.name ?? "Usuario"}</span>
-        </Link>
-      )}
+        {own ? (
+          <WorkoutNumbers exercises={w.exercises.length} sets={sets.length} volumeKg={volumeKg} duration={duration} weekMet={!!weekMet?.has(w.id) && !points.some((p) => p.week?.met)} />
+        ) : (
+          <Card tone="pink" className="py-3">
+            {profile ? (
+              <Link href={profile} className={personRow}>
+                {person}
+                <Icon name="chevron-right" size={20} className="shrink-0 text-pink" />
+              </Link>
+            ) : (
+              <div className={personRow}>{person}</div>
+            )}
+            {w.publicNote ? <p className="mt-3 rounded-2xl bg-scrim/25 px-3.5 py-2.5 text-ui-sm break-words whitespace-pre-wrap">{w.publicNote}</p> : null}
+          </Card>
+        )}
 
-      <WorkoutSummaryStats summary={{ durationMinutes: w.durationMinutes, exercises: w.exercises.length, sets, volumeKg }} />
+        {own ? <WorkoutPoints points={points} /> : <WorkoutTotals totals={totals} />}
+        {own && <WeekPoints points={points} />}
+        <WorkoutExercises exercises={w.exercises} routine={w.routine} own={own} />
 
-      {w.routine && (
-        <p className="text-sm text-fg-muted">
-          Rutina:{" "}
-          {isOwner ? (
-            <Link href={`/routines/${w.routine.id}/edit`} className="font-semibold text-primary hover:underline">
-              {w.routine.name}
-            </Link>
-          ) : (
-            <span className="font-semibold text-fg">{w.routine.name}</span>
-          )}
-        </p>
-      )}
-
-      <PhotoGrid photos={w.media} />
-
-      <ReactionBar activityId={w.id} initial={reactions.get(w.id) ?? []} viewer={{ id: viewer.id, name: viewer.name }} />
-
-      {points.length > 0 && (
-        <section className="space-y-2" aria-label="Puntos">
-          <h2 className="text-xs font-bold uppercase tracking-wide text-fg-subtle">Puntos</h2>
-          {points.map((p) => {
-            const reason = displayReason(p.reason) ?? (p.sharedDay ? "Se sumó al tiempo de tu día" : null);
-            return (
-              <Card key={p.seasonId} className="flex items-center justify-between gap-3 p-3">
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold">
-                    {p.groupId ? (
-                      <Link href={`/group/${p.groupId}`} className="hover:underline">
-                        {p.seasonName}
-                      </Link>
-                    ) : (
-                      p.seasonName
-                    )}{" "}
-                    <span className="font-normal text-fg-subtle">({p.groupName})</span>
-                  </p>
-                  {reason && <p className="text-xs text-fg-subtle">{reason}</p>}
-                </div>
-                <span className={p.points > 0 ? "text-lg font-extrabold text-primary tabular-nums" : "text-lg font-extrabold text-fg-subtle tabular-nums"}>
-                  +{p.points}
-                </span>
-              </Card>
-            );
-          })}
-        </section>
-      )}
-
-      {w.exercises.length > 0 && (
-        <section className="space-y-2" aria-label="Ejercicios">
-          <h2 className="text-xs font-bold uppercase tracking-wide text-fg-subtle">Ejercicios</h2>
-          {w.exercises.map((e) => {
-            const labels = setLabels(e.sets);
-            return (
-              <Card key={e.id} className="space-y-2 p-3">
-                <div className="flex items-center gap-2">
-                  <ExerciseThumb mediaUrl={e.exercise.mediaUrl} groupKey={e.exercise.primaryGroupKey} className="h-10 w-10" />
-                  <h3 className="min-w-0 flex-1 truncate font-bold">{e.exercise.name}</h3>
-                  <ExerciseInfoButton exerciseId={e.exercise.id} name={e.exercise.name} />
-                </div>
-                {isOwner && e.notes && <p className="text-sm text-fg-muted">{e.notes}</p>}
-                <ol className="divide-y divide-border rounded-xl bg-surface-2/50">
-                  {e.sets.map((s, i) => (
-                    <li key={s.id} className="flex items-center gap-3 px-3 py-2 text-sm">
-                      <span className="w-6 text-center font-bold text-fg-muted" title={KIND_LABEL[s.kind]}>
-                        {labels[i]}
-                      </span>
-                      <span className="flex-1 font-semibold tabular-nums">{setText(s)}</span>
-                      {s.kind !== "normal" && <Pill>{KIND_LABEL[s.kind]}</Pill>}
-                      {s.restSeconds ? <span className="text-xs text-fg-subtle">⏱ {formatSeconds(s.restSeconds)}</span> : null}
-                    </li>
-                  ))}
-                </ol>
-              </Card>
-            );
-          })}
-        </section>
-      )}
-
-      {isOwner && w.notes && (
-        <Card className="p-3">
-          <h2 className="mb-1 text-xs font-bold uppercase tracking-wide text-fg-subtle">Notas</h2>
-          <p className="whitespace-pre-wrap text-sm">{w.notes}</p>
+        <Card as="section" title={<span className="text-[length:min(1em,10vw)]">Reacciones</span>}>
+          <div className="mt-2.5">
+            <ReactionBar activityId={w.id} initial={reactions.get(w.id) ?? []} viewer={{ id: viewer.id, name: viewer.name }} all />
+          </div>
         </Card>
-      )}
 
-      {isOwner && (
-        <div className="flex gap-2">
-          <LinkButton href={`/workout/${w.id}/edit`} variant="secondary" className="flex-1">
-            Editar
-          </LinkButton>
-          <DeleteWorkoutButton activityId={w.id} redirectTo="/home" />
-        </div>
-      )}
+        {own && (
+          <div className="flex flex-wrap gap-2.5 pt-1">
+            <LinkButton href={`/workout/${w.id}/edit`} variant="secondary" icon="pencil" className="flex-1">
+              Editar
+            </LinkButton>
+            <DeleteWorkoutButton activityId={w.id} />
+          </div>
+        )}
+      </div>
     </div>
   );
 }

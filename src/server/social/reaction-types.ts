@@ -1,52 +1,60 @@
 // Tipos y constantes de reacciones (sin "server-only": los usa ReactionBar en el cliente).
+import { catalogKey, emojiOfKey, isCatalogEmoji } from "./reaction-catalog";
 
+/** Las cinco de siempre: la fila fija de la grilla. Son también las únicas claves con nombre en la base. */
 export const REACTION_EMOJIS = ["💪", "🔥", "👏", "😂", "🫡"] as const;
-export type ReactionEmoji = (typeof REACTION_EMOJIS)[number];
-export type ReactionSummary = { emoji: ReactionEmoji; count: number; mine: boolean; users: { id: string; name: string | null }[] }[];
+/** Un emoji del catálogo (`reaction-catalog.ts`). */
+export type ReactionEmoji = string;
+export type ReactionUser = { id: string; name: string | null; photoUrl?: string | null };
+export type ReactionSummary = { emoji: ReactionEmoji; count: number; mine: boolean; users: ReactionUser[] }[];
+
+/** Emojis distintos que entran en un entrenamiento. Sumarse a uno que ya está siempre se puede. */
+export const MAX_DISTINCT_REACTIONS = 12;
+export const REACTION_CAP_MESSAGE = `Este entrenamiento ya tiene ${MAX_DISTINCT_REACTIONS} reacciones distintas. Sumate a una de las que están.`;
 
 /**
- * La columna `Reaction.emoji` guarda una CLAVE ASCII, no el emoji literal: con la collation
- * `utf8mb4_unicode_ci` de MySQL todos los emojis fuera del BMP se comparan como iguales
- * ('💪' = '🔥'), lo que rompería el unique (activityId, userId, emoji) y los filtros por emoji.
- * Leé/escribí siempre con `emojiKey()` / `emojiFromKey()`.
+ * La columna `Reaction.emoji` guarda una CLAVE ASCII, no el emoji literal (ver `reactionKey`).
+ * Leé y escribí siempre con `emojiKey()` / `emojiFromKey()`.
  */
-export const EMOJI_KEYS: Record<ReactionEmoji, string> = {
-  "💪": "muscle",
-  "🔥": "fire",
-  "👏": "clap",
-  "😂": "joy",
-  "🫡": "salute",
-};
-
-const BY_KEY = new Map(Object.entries(EMOJI_KEYS).map(([emoji, key]) => [key, emoji as ReactionEmoji]));
-
 export function emojiKey(emoji: ReactionEmoji): string {
-  return EMOJI_KEYS[emoji];
+  const key = catalogKey(emoji);
+  if (!key) throw new Error("Reacción fuera del catálogo");
+  return key;
 }
 
 export function emojiFromKey(key: string): ReactionEmoji | null {
-  return BY_KEY.get(key) ?? null;
+  return emojiOfKey(key);
 }
 
 export function isReactionEmoji(v: unknown): v is ReactionEmoji {
-  return typeof v === "string" && (REACTION_EMOJIS as readonly string[]).includes(v);
+  return isCatalogEmoji(v);
 }
 
-/** Aplica un toggle a un resumen (para la UI optimista). */
-export function toggleInSummary(summary: ReactionSummary, emoji: ReactionEmoji, me: { id: string; name: string | null }): ReactionSummary {
-  const map = new Map(summary.map((s) => [s.emoji, { ...s, users: [...s.users] }]));
-  const cur = map.get(emoji);
-  if (cur?.mine) {
+/** Aplica un toggle a un resumen (para la UI optimista). Nada cambia de lugar: un emoji nuevo va al final. */
+export function toggleInSummary(summary: ReactionSummary, emoji: ReactionEmoji, me: ReactionUser): ReactionSummary {
+  const next = summary.map((s) => ({ ...s, users: [...s.users] }));
+  const cur = next.find((s) => s.emoji === emoji);
+  if (!cur) return [...next, { emoji, count: 1, mine: true, users: [me] }];
+  if (cur.mine) {
     cur.count -= 1;
     cur.mine = false;
     cur.users = cur.users.filter((u) => u.id !== me.id);
-    if (cur.count <= 0) map.delete(emoji);
-  } else if (cur) {
-    cur.count += 1;
-    cur.mine = true;
-    cur.users.push(me);
-  } else {
-    map.set(emoji, { emoji, count: 1, mine: true, users: [me] });
+    return next.filter((s) => s.count > 0);
   }
-  return REACTION_EMOJIS.filter((e) => map.has(e)).map((e) => map.get(e)!);
+  cur.count += 1;
+  cur.mine = true;
+  cur.users.push(me);
+  return next;
+}
+
+/**
+ * El servidor ordena por cantidad; en pantalla, una ficha que se mueve cuando la tocás hace errar el toque siguiente.
+ * Devuelve `next` con el orden que tenía `prev`; lo que no estaba va al final, en el orden del servidor.
+ */
+export function keepOrder(prev: ReactionSummary, next: ReactionSummary): ReactionSummary {
+  const place = new Map(prev.map((s, i) => [s.emoji, i]));
+  return next
+    .map((s, i) => ({ s, at: place.get(s.emoji) ?? prev.length + i }))
+    .sort((a, b) => a.at - b.at)
+    .map((x) => x.s);
 }

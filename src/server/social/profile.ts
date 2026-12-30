@@ -1,5 +1,6 @@
 import "server-only";
 import { prisma } from "@/src/lib/db";
+import { categoryLabel } from "@/src/server/activities/category-label";
 import { ACTIVE_MEMBERSHIP } from "./follows";
 
 /**
@@ -46,7 +47,8 @@ export async function getPublicProfile(viewerId: string, userId: string): Promis
         id: true,
         startedAt: true,
         durationMinutes: true,
-        activityCategory: { select: { name: true } },
+        customCategoryName: true,
+        activityCategory: { select: { slug: true, name: true } },
         media: { orderBy: { position: "asc" }, take: 1, select: { url: true, thumbUrl: true } },
       },
     }),
@@ -61,7 +63,7 @@ export async function getPublicProfile(viewerId: string, userId: string): Promis
     sharedGroups,
     recentActivities: activities.map((a) => ({
       id: a.id,
-      categoryName: a.activityCategory.name,
+      categoryName: categoryLabel(a),
       startedAt: a.startedAt,
       durationMinutes: a.durationMinutes,
       photoUrl: a.media[0] ? (a.media[0].thumbUrl ?? a.media[0].url) : null,

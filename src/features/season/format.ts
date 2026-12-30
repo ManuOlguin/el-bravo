@@ -18,8 +18,7 @@ export function formatSeasonRange(start: string, end: string): string {
 export function timeLeftLabel(today: string, end: string): string {
   const n = daysBetween(today, end);
   if (n <= 0) return "Último día";
-  if (n === 1) return "Termina mañana";
-  return `Faltan ${n} días`;
+  return n === 1 ? "Queda 1 día" : `Quedan ${n} días`;
 }
 
 /** Texto para una temporada que todavía no empezó. */
@@ -35,22 +34,6 @@ export function formatWeight(w: number): string {
   return `×${String(Math.round(w * 100) / 100).replace(".", ",")}`;
 }
 
-/** "×1,5 → 30 min cuentan como 45 min" */
-export function weightExplanation(w: number, minutes = 30): string {
-  if (w <= 0) return "No suma puntos";
-  const eff = Math.round(minutes * w * 10) / 10;
-  return `${formatWeight(w)} → ${minutes} min cuentan como ${String(eff).replace(".", ",")} min`;
-}
-
-export const MEDALS = ["🥇", "🥈", "🥉"] as const;
-
-/** Medalla para los 3 primeros puestos, o null. */
-export function medalOf(rank: number): string | null {
-  return rank >= 1 && rank <= 3 ? MEDALS[rank - 1] : null;
-}
-
-/** Iniciales de los días de la semana (lunes primero). */
-export const WEEKDAY_INITIALS = ["L", "M", "M", "J", "V", "S", "D"] as const;
 export const WEEKDAY_NAMES = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"] as const;
 
 /** 0 = lunes … 6 = domingo, para una fecha local. */
@@ -69,9 +52,14 @@ export function weekEnd(weekKey: string): string {
   return addDays(weekKey, 6);
 }
 
-const NUMBER = new Intl.NumberFormat("es-AR");
+const HOURS = new Intl.NumberFormat("es-AR");
 
-/** "1 punto" / "3 puntos" (y similares). */
-export function plural(n: number, one: string, many: string): string {
-  return `${NUMBER.format(n)} ${n === 1 ? one : many}`;
+/**
+ * "87", "9,5": minutos en horas, con un decimal hasta 10. Corta, no redondea:
+ * 66 h 34 min son "66", porque "67" serían horas que nadie entrenó.
+ */
+export function formatHours(minutes: number): string {
+  return minutes >= 600
+    ? HOURS.format(Math.floor(minutes / 60))
+    : String(Math.floor(minutes / 6) / 10).replace(".", ",");
 }

@@ -92,7 +92,7 @@ console.log("\nTodo completo.");
 
 if (process.argv.includes("--ping")) {
   const { default: mariadb } = await import("mariadb");
-  const { S3Client, HeadBucketCommand } = await import("@aws-sdk/client-s3");
+  const { S3Client, HeadBucketCommand, ListObjectsV2Command } = await import("@aws-sdk/client-s3");
   // Misma traducción URL → config que usa la app (TLS incluido). tsx no hace falta: es JS plano.
   const u = new URL(env.DATABASE_URL);
   try {
@@ -120,6 +120,8 @@ if (process.argv.includes("--ping")) {
     });
     await s3.send(new HeadBucketCommand({ Bucket: env.R2_BUCKET }));
     console.log("✓ R2: el bucket existe y el token tiene acceso");
+    await s3.send(new ListObjectsV2Command({ Bucket: env.R2_BUCKET, Prefix: "avatars/", MaxKeys: 1 }));
+    console.log("✓ R2: el token puede listar carpetas");
   } catch (e) {
     failed++;
     console.log(`✗ R2: ${e.name ?? ""} ${e.message ?? ""}`);

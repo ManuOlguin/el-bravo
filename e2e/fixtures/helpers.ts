@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
-import { expect, type Browser, type Page } from "@playwright/test";
-import { CREDENTIALS_PATH, TZ } from "../env";
+import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { createConnection } from "mysql2/promise";
+import { CREDENTIALS_PATH, E2E_DATABASE_URL, TZ } from "../env";
 import type { E2ECredentials, E2EUserKey } from "./seed-e2e";
 
 export { TZ };
@@ -29,6 +30,36 @@ export async function loggedInPage(browser: Browser, key: E2EUserKey): Promise<P
   const page = await context.newPage();
   await login(page, key);
   return page;
+}
+
+type Cookies = Awaited<ReturnType<BrowserContext["cookies"]>>;
+const sessions = new Map<E2EUserKey, Cookies>();
+/**
+ * Una sola entrada por persona para todos los archivos que la usan: el servidor acepta pocas cada 15 minutos y
+ * las cuenta de todos los specs. Si la sesión guardada ya no vale (otro spec cambió la contraseña), entra de nuevo.
+ */
+export function signInOnce(key: E2EUserKey) {
+  let cookies: Cookies = [];
+  test.beforeAll(async ({ browser }) => {
+    const saved = sessions.get(key);
+    if (saved) {
+      const context = await browser.newContext();
+      await context.addCookies(saved);
+      const page = await context.newPage();
+      await page.goto("/home");
+      const valid = !new URL(page.url()).pathname.startsWith("/login");
+      await context.close();
+      if (valid) {
+        cookies = saved;
+        return;
+      }
+    }
+    const page = await loggedInPage(browser, key);
+    cookies = await page.context().cookies();
+    sessions.set(key, cookies);
+    await page.context().close();
+  });
+  test.beforeEach(({ context }) => context.addCookies(cookies));
 }
 
 /** Acepta el `<ConfirmDialog>` abierto tocando el botón de confirmación. */
@@ -66,7 +97,7 @@ export const PHOTO_PATH = `${__dirname}/photo.jpg`;
 
 /**
  * Recorre el festejo post-entrenamiento ("Continuar" hasta "Ver resumen") y devuelve los títulos de cada
- * pantalla, en orden. Después queda el diálogo "Resultado del entrenamiento".
+ * pantalla, en orden. Después queda la pantalla del entrenamiento (`expectSummary`).
  */
 export async function passCelebration(page: Page): Promise<string[]> {
   const dialog = page.getByRole("dialog", { name: "Festejo del entrenamiento" });
@@ -82,22 +113,29 @@ export async function passCelebration(page: Page): Promise<string[]> {
   throw new Error(`El festejo no terminó: ${titles.join(" → ")}`);
 }
 
-/** Registra un entrenamiento sin ejercicios desde /workout/new pasa el festejo y espera el resultado. */
+/** Espera la pantalla del entrenamiento recién guardado. */
+export async function expectSummary(page: Page) {
+  await page.waitForURL((u) => /^\/workout\/(?!new$|live$)[a-z0-9]+$/.test(u.pathname));
+  await expect(page.getByRole("region", { name: "Recién guardado" })).toBeVisible();
+}
+
+/** Registra un entrenamiento sin ejercicios desde /workout/new, pasa el festejo y espera el resumen. */
 export async function logQuickWorkout(page: Page, opts: { category: string; minutes: number; date?: string }) {
   await page.goto("/workout/new");
   await page.getByRole("radio", { name: opts.category, exact: true }).click();
-  if (opts.date) await page.getByLabel("Fecha").fill(opts.date);
+  if (opts.date) {
+    await page.getByRole("button", { name: "Otro día" }).click();
+    await page.getByLabel("Qué día").fill(opts.date);
+  }
   await page.getByLabel("Duración en minutos").fill(String(opts.minutes));
   await page.getByRole("button", { name: "Guardar entrenamiento" }).click();
   await passCelebration(page);
-  const result = page.getByRole("dialog", { name: "Resultado del entrenamiento" });
-  await expect(result.getByRole("heading", { name: "¡Bien ahí! 💪" })).toBeVisible();
-  return result;
+  await expectSummary(page);
 }
 
-/** Bloque de un ejercicio en el editor o en el entrenamiento en vivo. */
+/** Bloque de un ejercicio en el editor o en el entrenamiento en vivo. El último: la región "Ejercicios" también contiene el título. */
 export const liveBlock = (page: Page, name: string) =>
-  page.locator("section").filter({ has: page.getByRole("heading", { name, exact: true, level: 3 }) });
+  page.locator("section").filter({ has: page.getByRole("heading", { name, exact: true }) }).last();
 
 /** Agrega un ejercicio desde el buscador del editor. */
 export async function addExercise(page: Page, query: string, name: RegExp) {
@@ -105,6 +143,46 @@ export async function addExercise(page: Page, query: string, name: RegExp) {
   const picker = page.getByRole("dialog", { name: "Agregar ejercicios" });
   await picker.getByLabel("Buscar ejercicio").fill(query);
   await picker.getByRole("button", { name }).first().click();
-  await picker.getByRole("button", { name: "Agregar (1)" }).click();
+  await picker.getByRole("button", { name: "Agregar 1 ejercicio" }).click();
   await expect(picker).toBeHidden();
 }
+
+/** En registrar: abre "Cargar ejercicios" y elige a mano. Deja abierto el buscador. */
+export async function openLogPicker(page: Page) {
+  await page.getByRole("button", { name: /^Cargar (más )?ejercicios/ }).click();
+  await page.getByRole("dialog", { name: "Cargar ejercicios" }).getByRole("button", { name: /^Elegir a mano/ }).click();
+  return page.getByRole("dialog", { name: "Agregar ejercicios" });
+}
+
+/** Lo que pasa "en otro lado" (otro teléfono, otra pestaña) mientras la pantalla está abierta. Solo la base de los e2e. */
+export async function elsewhere(sql: string, params: string[]): Promise<unknown> {
+  const db = await createConnection(E2E_DATABASE_URL);
+  try {
+    return (await db.execute(sql, params))[0];
+  } finally {
+    await db.end();
+  }
+}
+
+/**
+ * Como si hubiera pasado el tiempo: corre el inicio del entrenamiento en vivo guardado en el teléfono y le pone pausas.
+ * Los números son "hace cuántos minutos". Después hay que recargar: la pantalla abierta tiene su copia.
+ */
+export async function rewindLive(page: Page, id: string, startAgo: number, pauses: [from: number, to: number | null][] = []) {
+  await page.evaluate(
+    ([key, start, list]) => {
+      const raw = localStorage.getItem(key);
+      if (!raw) throw new Error(`No hay entrenamiento en vivo en ${key}`);
+      const stored = JSON.parse(raw);
+      const now = Date.now();
+      stored.draft.startedAtMs = now - start * 60_000;
+      stored.draft.pauses = list.map(([from, to]) => ({ atMs: now - from * 60_000, resumedAtMs: to === null ? null : now - to * 60_000 }));
+      localStorage.setItem(key, JSON.stringify(stored));
+    },
+    [`workout-draft:live:${id}`, startAgo, pauses] as const
+  );
+}
+
+/** El entrenamiento en vivo guardado en el teléfono, o `null`. */
+export const storedLive = (page: Page, id: string) =>
+  page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? "null") as { draft: { pauses?: { atMs: number; resumedAtMs: number | null }[]; exercises: { sets: { completed: boolean }[] }[] } } | null, `workout-draft:live:${id}`);

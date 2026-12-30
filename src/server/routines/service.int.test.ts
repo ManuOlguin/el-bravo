@@ -13,7 +13,6 @@ import {
   listPublicRoutines,
   listRoutines,
   updateRoutine,
-  updateRoutineFromWorkout,
   RoutineError,
 } from "./service";
 import type { NewExerciseInput, RoutineForEditor, RoutineInput } from "@/src/schemas/routine";
@@ -131,25 +130,6 @@ describe("routines service", () => {
     const [item] = await listRoutines(user.id);
     expect(item).toMatchObject({ id: routineId, exerciseCount: 2, setCount: 5, groupKeys: ["chest", "core"] });
     expect(item.lastUsedAt?.toISOString()).toBe(used.toISOString());
-  });
-
-  it("actualiza la rutina con los valores de un entrenamiento", async () => {
-    const { user, bench, plank, cat } = await fixtures();
-    const { routineId } = await createRoutine(user.id, routineInput(bench.id, plank.id));
-    await updateRoutineFromWorkout(user.id, routineId, {
-      clientRequestId: "x", activityCategoryId: cat.id, localDate: "2026-10-31", localTime: "18:00", durationMinutes: 40, routineId,
-      exercises: [
-        { exerciseId: bench.id, notes: null, sets: [
-          { kind: "normal", reps: 10, durationSeconds: null, weightKg: 42.5, restSeconds: 90, completed: true },
-          { kind: "normal", reps: 9, durationSeconds: null, weightKg: 47.5, restSeconds: 90, completed: true },
-        ] },
-      ],
-    });
-    const r = await getRoutineForEditor(user.id, routineId);
-    expect(r.name).toBe("Pecho y core");
-    expect(r.exercises).toHaveLength(1);
-    expect(r.exercises[0].restSeconds).toBe(90);
-    expect(r.exercises[0].sets.map((s) => [s.targetReps, s.targetWeightKg, s.restSeconds])).toEqual([[10, 42.5, null], [9, 47.5, null]]);
   });
 
   describe("ejercicios nuevos (new:<tempId>)", () => {
@@ -320,21 +300,14 @@ describe("routines service", () => {
 describe("rutinas públicas (fase 2)", () => {
   beforeEach(resetDb);
 
-  const workoutWithBench = (catId: string, routineId: string, benchId: string) => ({
-    clientRequestId: "x", activityCategoryId: catId, localDate: "2026-10-31", localTime: "18:00", durationMinutes: 40, routineId,
-    exercises: [{ exerciseId: benchId, notes: null, sets: [{ kind: "normal" as const, reps: 10, durationSeconds: null, weightKg: 40, restSeconds: null, completed: true }] }],
-  });
-
   it("se crea privada; la visibilidad se guarda y editar sin mandarla no la cambia", async () => {
-    const { user, bench, plank, cat } = await fixtures();
+    const { user, bench, plank } = await fixtures();
     const { routineId } = await createRoutine(user.id, routineInput(bench.id, plank.id));
     const visibility = async () => (await getRoutineForEditor(user.id, routineId)).visibility;
     expect(await visibility()).toBe("private");
     await updateRoutine(user.id, routineId, { ...routineInput(bench.id, plank.id), visibility: "public" });
     expect(await visibility()).toBe("public");
     await updateRoutine(user.id, routineId, routineInput(bench.id, plank.id));
-    expect(await visibility()).toBe("public");
-    await updateRoutineFromWorkout(user.id, routineId, workoutWithBench(cat.id, routineId, bench.id));
     expect(await visibility()).toBe("public");
   });
 
@@ -374,7 +347,10 @@ describe("rutinas públicas (fase 2)", () => {
     const pub = await createRoutine(other.id, { ...routineInput(bench.id, plank.id), name: "La pública", visibility: "public" });
     await createRoutine(user.id, { ...routineInput(bench.id, plank.id), visibility: "public" });
     expect(await listPublicRoutines(other.id)).toEqual([
-      { id: pub.routineId, name: "La pública", exerciseCount: 2, setCount: 5, groupKeys: ["chest", "core"], visibility: "public", copiedFromUserName: null },
+      {
+        id: pub.routineId, name: "La pública", exerciseCount: 2, setCount: 5, groupKeys: ["chest", "core"], visibility: "public", copiedFromUserName: null,
+        muscles: [{ groupKey: "chest", weight: 400 }, { groupKey: "core", weight: 100 }],
+      },
     ]);
     expect((await listRoutines(other.id)).map((r) => r.visibility).sort()).toEqual(["private", "public"]);
   });
@@ -497,11 +473,11 @@ describe("copiar rutinas (fase 2)", () => {
     });
   });
 
-  it("si el autor no tiene nombre, la atribución usa el nombre por defecto de la app", async () => {
+  it("si quien la hizo no tiene nombre, la atribución usa el de personName", async () => {
     const { user, other, publicId } = await publicFixtures();
     await prisma.user.update({ where: { id: other.id }, data: { name: null } });
     const { routineId } = await copyRoutine(user.id, publicId);
-    expect(await prisma.routine.findUniqueOrThrow({ where: { id: routineId } })).toMatchObject({ copiedFromUserName: "Usuario de El Bravo" });
+    expect(await prisma.routine.findUniqueOrThrow({ where: { id: routineId } })).toMatchObject({ copiedFromUserName: "Usuario" });
   });
 
   it("borrar la original deja la copia con el nombre del autor y sin link", async () => {
@@ -556,8 +532,8 @@ describe("copiar rutinas (fase 2)", () => {
     });
   });
 
-  it("las bajadas de un dropset se guardan, se copian y se actualizan desde un entrenamiento", async () => {
-    const { user, bench, cat } = await fixtures();
+  it("las bajadas de un dropset se guardan y se copian", async () => {
+    const { user, bench } = await fixtures();
     const drops = [{ reps: 6, durationSeconds: null, weightKg: 60 }];
     const { routineId } = await createRoutine(user.id, {
       name: "Drop",
@@ -570,12 +546,6 @@ describe("copiar rutinas (fase 2)", () => {
     expect((await setsOf(routineId)).map((s) => [s.kind, s.targetDrops])).toEqual([["approach", []], ["drop", drops]]);
     const copy = await copyRoutine(user.id, routineId);
     expect((await setsOf(copy.routineId))[1].targetDrops).toEqual(drops);
-    const done = [{ reps: 5, durationSeconds: null, weightKg: 65 }];
-    await updateRoutineFromWorkout(user.id, routineId, {
-      clientRequestId: "x", activityCategoryId: cat.id, localDate: "2026-12-26", localTime: "18:00", durationMinutes: 40, routineId,
-      exercises: [{ exerciseId: bench.id, notes: null, sets: [{ kind: "drop", reps: 8, durationSeconds: null, weightKg: 82.5, restSeconds: 90, completed: true, drops: done }] }],
-    });
-    expect((await setsOf(routineId))[0].targetDrops).toEqual(done);
   });
 });
 
@@ -636,20 +606,5 @@ describe("ids estables al editar", () => {
     const ids = new Set(before.exercises.flatMap((e) => [e.id, ...e.sets.map((s) => s.id)]));
     const copied = (await getRoutineForEditor(user.id, copy.routineId)).exercises.flatMap((e) => [e.id, ...e.sets.map((s) => s.id)]);
     expect(copied.some((id) => ids.has(id))).toBe(false);
-  });
-
-  it("actualizar desde un entrenamiento conserva las notas base y los ids, y no copia la nota del día", async () => {
-    const { user, bench, cat, routineId, before } = await create();
-    const press = before.exercises[1];
-    const set = (routineSetId: string | null) => ({ kind: "normal" as const, reps: 12, durationSeconds: null, weightKg: 50, restSeconds: 90, completed: true, routineSetId });
-    await updateRoutineFromWorkout(user.id, routineId, {
-      clientRequestId: "x", activityCategoryId: cat.id, localDate: "2026-12-26", localTime: "18:00", durationMinutes: 40, routineId,
-      exercises: [{ exerciseId: bench.id, notes: "cuidar las muñecas", routineExerciseId: press.id, sets: [set(press.sets[1].id!), set(null)] }],
-    });
-    const after = (await getRoutineForEditor(user.id, routineId)).exercises;
-    expect(after).toHaveLength(1);
-    expect(after[0]).toMatchObject({ id: press.id, notes: "codos a 45°" });
-    expect(after[0].sets[0]).toMatchObject({ id: press.sets[1].id, targetReps: 12 });
-    expect(press.sets.map((s) => s.id)).not.toContain(after[0].sets[1].id);
   });
 });

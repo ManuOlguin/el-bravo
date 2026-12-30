@@ -10,14 +10,11 @@ export {
   WorkoutDraftError,
 } from "./state";
 export type { WorkoutDraft, WorkoutAction, WorkoutMode, ExerciseDraft, SetDraft, SetKind } from "./state";
-export { WorkoutEditor } from "./WorkoutEditor";
-export type { PreviousLoader } from "./WorkoutEditor";
-export { ExerciseBlock } from "./ExerciseBlock";
-export { SetTable } from "./SetTable";
-export { SetRow } from "./SetRow";
-export { RestTimer } from "./RestTimer";
-export type { RestTimerState } from "./RestTimer";
+export type { RestTimerState } from "./rest-timer";
 export { DeleteWorkoutButton } from "./DeleteWorkoutButton";
 export { useDraftPersistence, draftKey, readDraft, writeDraft, clearDraft } from "./useDraftPersistence";
 export { formatVolume, formatKg, formatSeconds, setText, setLabels } from "./format";
 export { remaining, formatClock, adjustRest, restFor } from "./rest-timer";
+export { categoryIcon } from "./category-icons";
+export { CategoryIcon } from "./CategoryIcon";
+export { NotesLogList } from "./NotesLogList";

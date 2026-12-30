@@ -1,8 +1,10 @@
 /**
- * "Novedades" (modal portado de el-bravo-prod). Al publicar una versión nueva: cambiar `CHANGELOG_VERSION`
- * y las secciones. El botón muestra un punto verde hasta que cada persona la abre (por dispositivo).
+ * "Qué hay de nuevo" (hoja portado de el-bravo-prod). Al publicar una versión nueva: cambiar `CHANGELOG_VERSION`
+ * y las secciones. La fila de Ajustes muestra un punto hasta que cada persona la abre (por dispositivo).
  */
-export const CHANGELOG_VERSION = "v2 · Nov 2026";
+export const CHANGELOG_VERSION = "v3 · Ene 2027";
+/** Dónde se guarda la versión leída. */
+export const CHANGELOG_SEEN_KEY = "elbravo:changelog-seen";
 
 export type ChangelogSection = { label: string; tone: "important" | "new" | "improved" | "fixed"; items: { title: string; desc: string }[] };
 
@@ -12,8 +14,24 @@ export const CHANGELOG: ChangelogSection[] = [
     tone: "important",
     items: [
       {
-        title: "Empezamos de cero",
-        desc: "La versión 2 arranca con una base nueva: hay que crear la cuenta otra vez, armar los grupos y volver a unirse.",
+        title: "Estar en el grupo es estar en la temporada",
+        desc: "Ya no hay que sumarse aparte. Si estabas en un grupo pero no en su temporada, o habías salido, ahora competís, con todo lo que entrenaste desde que empezó. Puede cambiar algún puesto.",
+      },
+      {
+        title: "El que se va, queda",
+        desc: "Aparece al final de la tabla con la marca «Se fue» y ya no compite. Si alguien se fue de tu grupo durante la temporada, lo vas a ver ahí.",
+      },
+      {
+        title: "Tu semana cuenta días",
+        desc: "Dos entrenamientos en un día suman un día, igual que en la temporada. Las rachas que ya tenés no se tocan.",
+      },
+      {
+        title: "Cambiar tu objetivo vale desde el lunes",
+        desc: "Esta semana y las anteriores quedan como fueron.",
+      },
+      {
+        title: "Los resultados no quedan en el aire",
+        desc: "Las temporadas nuevas no se publican solas al terminar: quien administra decide cuándo se ven. Si nadie los abre, se publican a los 7 días. Las que ya publicabas a mano siguen la misma regla, salvo las que ya cerraste. A quien administra le llega una notificación antes.",
       },
     ],
   },
@@ -22,47 +40,58 @@ export const CHANGELOG: ChangelogSection[] = [
     tone: "new",
     items: [
       {
-        title: "Puntos por constancia",
-        desc: "Cada día que entrenás suma. Más tiempo suma más, pero cada vez menos (3 h no valen el triple que 1 h). Si hacés dos cosas el mismo día, se suman al tiempo del día. Cumplir la semana suma +20 y la racha de semanas cumplidas hasta +25; además, una racha aparte por entrenar al menos 1 día por semana suma hasta +10.",
+        title: "Botón Entrenar",
+        desc: "En el medio de la barra: tus rutinas, un entrenamiento en blanco o registrar uno que ya hiciste.",
+      },
+      { title: "Pausar el entrenamiento", desc: "El reloj se frena y la pausa no cuenta. También podés pausarlo desde otra pantalla." },
+      { title: "Dos notas por entrenamiento", desc: "Una para tus amigos y otra solo para vos." },
+      {
+        title: "Stats más claras",
+        desc: "Tus últimas 12 semanas en cuadraditos, uno por día que entrenaste, y un calendario para ver lo que hiciste cada mes o un día puntual.",
+      },
+      { title: "Rutinas de tu gente", desc: "Mirá las rutinas públicas de tus amigos y copiate la que quieras." },
+      { title: "Reaccioná con el emoji que quieras", desc: "Tocá el + y elegí. Mantené apretada una reacción para ver quiénes fueron." },
+      {
+        title: "Cualquiera puede invitar",
+        desc: "Todos los miembros pueden pasar el link y el código. Si administrás, lo podés cambiar en Editar el grupo.",
       },
       {
-        title: "Festejo al terminar",
-        desc: "Después de cada entrenamiento: tus puntos, cómo te movés en el ranking de cada temporada, tu semana, récords e insignias, de a una pantalla.",
+        title: "Los grupos tienen dueño",
+        desc: "Es quien lo creó. Nadie lo puede sacar, y solo esa persona puede sacar a un admin, reabrir una temporada o pasarle el grupo a otro.",
       },
+      { title: "La entrega de premios", desc: "En la app, de a un premio, o con un PDF para hacerla en persona." },
       {
-        title: "Modo en vivo",
-        desc: "Empezá una rutina en el gimnasio y tachá series. Descanso con aviso (también con el celular bloqueado en Android), no se pierde si recargás y te avisa si te olvidaste de terminarlo.",
+        title: "Puntos a la vista, o no",
+        desc: "Al crear una temporada elegís: todos ven todo, cada uno ve a cuánto está del de arriba, o nadie ve los puntos ajenos hasta el final.",
       },
-      {
-        title: "Amigos",
-        desc: "Seguí a tus amigos, mirá sus entrenamientos con fotos y reaccioná.",
-      },
-      {
-        title: "Temporadas más completas",
-        desc: "Peso por tipo de actividad, premios al final y una pantalla de resultados con podio.",
-      },
-      {
-        title: "Notificaciones y app instalable",
-        desc: "Avisos en la app y en el celular. Instalala desde el navegador: Android → Instalar app; iPhone → Compartir → Agregar a inicio.",
-      },
+      { title: "Fútbol y Otra", desc: "Si elegís Otra, le ponés el nombre que quieras." },
+      { title: "Ayuda", desc: "Las reglas explicadas y un lugar para contarnos si algo anda mal. Está en Ajustes." },
+      { title: "Borrar tu cuenta", desc: "Desde Ajustes. No se puede deshacer." },
     ],
   },
   {
     label: "Mejorado",
     tone: "improved",
     items: [
-      { title: "Stats nuevas", desc: "Objetivo semanal con puntos, rachas activas y perfectas, y minutos por día, horario y músculo." },
-      { title: "78 ejercicios", desc: "Búsqueda más rápida (sin acentos y con errores de tipeo), imágenes y una explicación de cada uno." },
-      { title: "Insignias con niveles", desc: "Bronce, Plata y Oro, y ves cuánto te falta para la próxima." },
-      { title: "Diseño nuevo", desc: "Negro y verde por defecto; el tema azul (Leo Tema) sigue en Ajustes." },
+      { title: "Todo se ve distinto", desc: "Colores, letra, botones y dibujos nuevos. Ahora hay un solo diseño, oscuro." },
+      { title: "Volver es volver", desc: "La flecha y el atrás del teléfono te llevan a donde estabas. Desde Grupos, Stats y Perfil, el atrás va a Inicio." },
+      {
+        title: "Otras notificaciones",
+        desc: "«Arranque de semana» y «Rachas» quedan apagadas, salvo que ya las hayas configurado. Se suman tres: te falta poco para cumplir la semana, queda poco de temporada y te vienen alcanzando. Las cambiás en Ajustes → Notificaciones.",
+      },
     ],
   },
   {
     label: "Corregido",
     tone: "fixed",
     items: [
-      { title: "Horarios corridos", desc: "Los entrenamientos ya no aparecen con 3 horas de diferencia." },
-      { title: "Puntos al editar o borrar", desc: "Los puntos, las rachas y las insignias se recalculan siempre." },
+      {
+        title: "No se pierde lo que cargaste",
+        desc: "Salir de una rutina con cambios te pregunta antes, y actualizar los pesos ya no borra ejercicios que no hiciste ese día.",
+      },
+      { title: "Escribir un peso lo reemplaza", desc: "Antes se mezclaba con el que ya estaba." },
+      { title: "El botón Guardar no queda tapado", desc: "Ni con un entrenamiento en curso." },
+      { title: "El aviso del descanso no se corta", desc: "Suena entero, también si cambiás de pantalla en la app." },
     ],
   },
 ];

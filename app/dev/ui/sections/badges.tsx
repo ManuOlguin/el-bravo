@@ -20,11 +20,11 @@ const SAMPLE_BADGES: UserBadgeView[] = [
 ];
 
 const SAMPLE_CHANGES: BadgeChange[] = [
-  { code: "EL_PERSISTENTE", name: "El Persistente", iconKey: "flame", levelBefore: 0, levelAfter: 1, progressBefore: 9, progressAfter: 10, nextThreshold: 50 },
-  { code: "GYM_RAT", name: "Gym Rat", iconKey: "dumbbell", levelBefore: 1, levelAfter: 1, progressBefore: 6, progressAfter: 7, nextThreshold: 10 },
-  { code: "MARATONISTA", name: "Maratonista", iconKey: "clock", levelBefore: 0, levelAfter: 0, progressBefore: 400, progressAfter: 445, nextThreshold: 600 },
-  { code: "TODOTERRENO", name: "Todoterreno", iconKey: "compass", levelBefore: 0, levelAfter: 0, progressBefore: 1, progressAfter: 2, nextThreshold: 3 },
-  { code: "SIX_PACK", name: "Six Pack", iconKey: "abs", levelBefore: 1, levelAfter: 1, progressBefore: 80, progressAfter: 84, nextThreshold: 250 },
+  { code: "EL_PERSISTENTE", name: "El Persistente", iconKey: "flame", levelBefore: 0, levelAfter: 1, progressBefore: 9, progressAfter: 10, nextThreshold: 50, maxLevel: 4 },
+  { code: "GYM_RAT", name: "Gym Rat", iconKey: "dumbbell", levelBefore: 1, levelAfter: 1, progressBefore: 6, progressAfter: 7, nextThreshold: 10, maxLevel: 4 },
+  { code: "MARATONISTA", name: "Maratonista", iconKey: "clock", levelBefore: 0, levelAfter: 0, progressBefore: 400, progressAfter: 445, nextThreshold: 600, maxLevel: 4 },
+  { code: "TODOTERRENO", name: "Todoterreno", iconKey: "compass", levelBefore: 0, levelAfter: 0, progressBefore: 1, progressAfter: 2, nextThreshold: 3, maxLevel: 4 },
+  { code: "SIX_PACK", name: "Six Pack", iconKey: "abs", levelBefore: 1, levelAfter: 1, progressBefore: 80, progressAfter: 84, nextThreshold: 250, maxLevel: 4 },
 ];
 
 export function BadgesSection() {

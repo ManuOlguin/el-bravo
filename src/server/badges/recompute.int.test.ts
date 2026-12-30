@@ -39,10 +39,25 @@ describe("recomputeUserBadges", () => {
     const byCode = Object.fromEntries(changes.map((c) => [c.code, c]));
     expect(Object.keys(byCode).sort()).toEqual(["EL_PERSISTENTE", "GYM_RAT", "MARATONISTA", "TODOTERRENO"]);
     expect(byCode.EL_PERSISTENTE).toMatchObject({ progressBefore: 0, progressAfter: 1, levelBefore: 0, levelAfter: 0, nextThreshold: 10 });
-    expect(byCode.GYM_RAT).toMatchObject({ progressBefore: 0, progressAfter: 1 });
+    expect(byCode.GYM_RAT).toMatchObject({ progressBefore: 0, progressAfter: 1, unit: { one: "entrenamiento", many: "entrenamientos" } });
     expect(byCode.TODOTERRENO).toMatchObject({ progressBefore: 0, progressAfter: 1 });
-    expect(byCode.MARATONISTA).toMatchObject({ progressBefore: 0, progressAfter: 45, nextThreshold: 600 });
+    expect(byCode.MARATONISTA).toMatchObject({ progressBefore: 0, progressAfter: 45, nextThreshold: 600, unit: { one: "min", many: "min" } });
     expect(byCode.CORRE_FORREST).toBeUndefined();
+  });
+
+  it("Imparable usa el historial: subir el objetivo no baja el progreso ganado", async () => {
+    const { user, strength } = await fixtures();
+    for (const d of ["2026-08-31", "2026-09-01", "2026-09-07", "2026-09-08"]) {
+      await prisma.activity.create({
+        data: { userId: user.id, activityCategoryId: strength.id, startedAt: zonedToUtc(d, "18:00", TZ), durationMinutes: 45 },
+      });
+    }
+    await prisma.userWeeklyGoal.createMany({
+      data: [{ userId: user.id, effectiveFrom: "1970-01-05", goal: 2 }, { userId: user.id, effectiveFrom: "2026-09-14", goal: 6 }],
+    });
+    await recomputeUserBadges(user.id);
+    const ub = await prisma.userBadge.findFirstOrThrow({ where: { userId: user.id, badge: { metric: "best_goal_streak" } } });
+    expect(ub.progress).toBe(2);
   });
 
   it("al décimo entrenamiento sube El Persistente a nivel 1 y setea achievedAt", async () => {
@@ -138,5 +153,18 @@ describe("getUserBadges", () => {
     const badges = await getUserBadges(user.id);
     expect(badges).toHaveLength(9);
     expect(badges.every((b) => b.level === 0 && b.progress === 0)).toBe(true);
+  });
+
+  it("con withDates, cada nivel ganado lleva el día del entrenamiento que lo completó", async () => {
+    const { user, strength } = await fixtures();
+    for (let i = 0; i < 12; i++) await workout(user.id, strength.id);
+    await recomputeUserBadges(user.id);
+    const [first] = await getUserBadges(user.id, { withDates: true });
+    expect(first).toMatchObject({ code: "EL_PERSISTENTE", unit: { one: "entrenamiento", many: "entrenamientos" } });
+    // El décimo entrenamiento fue el 10 de septiembre.
+    expect(first.levels![0].achievedAt).toEqual(zonedToUtc("2026-09-10", "18:00", TZ));
+    expect(first.levels![1].achievedAt).toBeNull();
+    const [plain] = await getUserBadges(user.id);
+    expect(plain.levels![0].achievedAt).toBeNull();
   });
 });

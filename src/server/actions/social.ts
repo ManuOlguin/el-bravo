@@ -2,14 +2,20 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { prisma } from "@/src/lib/db";
 import { requireUser } from "@/src/server/auth/dal";
 import { fail, ok, parseInput, runAction, type ActionResult } from "@/src/server/http/result";
 import { follow, listFriends, searchUsers, SocialError, unfollow } from "@/src/server/social/follows";
 import { toggleReaction } from "@/src/server/social/reactions";
-import { REACTION_EMOJIS, type ReactionEmoji, type ReactionSummary } from "@/src/server/social/reaction-types";
+import { isReactionEmoji, type ReactionEmoji, type ReactionSummary } from "@/src/server/social/reaction-types";
 import { getFriendsFeed, type FeedItem } from "@/src/server/social/feed";
 
 const userIdSchema = z.string({ error: "Usuario inválido." }).min(1, { error: "Usuario inválido." }).max(64);
+
+const userIdsSchema = z.array(userIdSchema).max(50, { error: "Son demasiadas personas." });
+
+/** Exactamente un emoji del catálogo: ni un texto, ni una clave, ni otro tono de piel. */
+const reactionSchema = z.string({ error: "Esa reacción no existe." }).max(32, { error: "Esa reacción no existe." }).refine(isReactionEmoji, { error: "Esa reacción no existe." });
 
 /** Traduce los errores de dominio de social a ActionResult. */
 async function socialAction<T>(fn: () => Promise<ActionResult<T>>): Promise<ActionResult<T>> {
@@ -45,6 +51,17 @@ export async function unfollowAction(userId: string): Promise<ActionResult<{ isF
   });
 }
 
+/** De estas personas, a cuáles seguís. Para el botón "Seguir" de las páginas que carga "Ver más" en Notificaciones. */
+export async function followingAmongAction(userIds: string[]): Promise<ActionResult<string[]>> {
+  return socialAction(async () => {
+    const me = await requireUser();
+    const parsed = parseInput(userIdsSchema, userIds);
+    if (!parsed.ok) return parsed.result;
+    const rows = await prisma.follow.findMany({ where: { followerId: me.id, followingId: { in: parsed.data } }, select: { followingId: true } });
+    return ok(rows.map((r) => r.followingId));
+  });
+}
+
 export async function searchUsersAction(
   query: string
 ): Promise<ActionResult<{ id: string; name: string | null; photoUrl: string | null; isFollowing: boolean }[]>> {
@@ -61,7 +78,7 @@ export async function toggleReactionAction(activityId: string, emoji: ReactionEm
     const me = await requireUser();
     const id = parseInput(userIdSchema, activityId);
     if (!id.ok) return id.result;
-    const e = parseInput(z.enum(REACTION_EMOJIS, { error: "Esa reacción no existe." }), emoji);
+    const e = parseInput(reactionSchema, emoji);
     if (!e.ok) return e.result;
     return ok({ summary: await toggleReaction(me.id, id.data, e.data) });
   });

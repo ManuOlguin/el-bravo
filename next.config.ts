@@ -6,6 +6,8 @@ const nextConfig: NextConfig = {
   // fijar la raíz evita que Turbopack infiera la equivocada.
   turbopack: { root: path.resolve(__dirname) },
   poweredByHeader: false,
+  // Las fuentes del PDF se leen del disco: sin esto no viajan al servidor publicado.
+  outputFileTracingIncludes: { "/api/seasons/[seasonId]/results.pdf": ["./src/server/seasons/pdf/fonts/*"] },
   // `next dev` escribe un AGENTS.md en la raíz del repo si no se apaga.
   agentRules: false,
   experimental: {
@@ -43,6 +45,7 @@ const nextConfig: NextConfig = {
       { source: "/load", destination: "/workout/new", permanent: false }, // W2-1
       { source: "/create-routine", destination: "/routines/new", permanent: false }, // W2-1
       { source: "/routine", destination: "/routines", permanent: false }, // W2-1
+      { source: "/stats/numbers", destination: "/stats#numbers", permanent: false }, // ahora es una sección de Stats
       { source: "/routine/:id/edit", destination: "/routines/:id/edit", permanent: false }, // W2-1
     ];
   },

@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { PageHeader } from "@/src/components/ui";
 import { requireAdminPage } from "@/src/server/auth/admin";
 import { isAiEnabled } from "@/src/server/ai/openai";
 import { loadCurationGroups, toGroupView, visibleGroups } from "@/src/server/curation/groups";
@@ -19,19 +18,12 @@ export default async function CurationPage() {
   const groups = visibleGroups(await loadCurationGroups());
   const [suggestions, ctx] = await Promise.all([loadSuggestions(groups), loadCurationContext()]);
   return (
-    <div className="mx-auto max-w-screen-md space-y-4 pb-24">
-      <PageHeader
-        title="Curaduría de ejercicios"
-        subtitle={`${groups.length} ${groups.length === 1 ? "grupo" : "grupos"} de ejercicios creados por usuarios, los más usados primero.`}
-        back="/settings"
-      />
-      <CurationScreen
-        groups={groups.map(toGroupView)}
-        suggestions={suggestions}
-        catalog={ctx.catalog.map(({ id, name, measureType }) => ({ id, name, measureType }))}
-        muscles={ctx.muscles}
-        aiEnabled={isAiEnabled()}
-      />
-    </div>
+    <CurationScreen
+      groups={groups.map(toGroupView)}
+      suggestions={suggestions}
+      catalog={ctx.catalog.map(({ id, name, measureType }) => ({ id, name, measureType }))}
+      muscles={ctx.muscles}
+      aiEnabled={isAiEnabled()}
+    />
   );
 }

@@ -1,5 +1,14 @@
 import { cn } from "./cn";
 
+const fills = {
+  primary: "bg-primary-gradient-x",
+  green: "bg-primary-gradient-x",
+  orange: "bg-orange",
+  blue: "bg-blue-bright",
+  gold: "bg-gold",
+} as const;
+
+/** Avance. El número va siempre escrito al lado: con `label` lo pone la barra; sin `label`, la pantalla. */
 export function ProgressBar({
   value,
   tone = "primary",
@@ -8,7 +17,7 @@ export function ProgressBar({
 }: {
   /** 0..1 */
   value: number;
-  tone?: "primary" | "gold";
+  tone?: keyof typeof fills;
   label?: string;
   className?: string;
 }) {
@@ -17,8 +26,8 @@ export function ProgressBar({
   return (
     <div className={cn("w-full", className)}>
       {label && (
-        <div className="mb-1 flex items-center justify-between gap-2 text-xs text-fg-muted">
-          <span className="truncate">{label}</span>
+        <div className="mb-1.5 flex items-center justify-between gap-2 text-ui-xs text-on-tone">
+          <span className="min-w-0 break-words">{label}</span>
           <span className="tabular-nums">{pct}%</span>
         </div>
       )}
@@ -28,12 +37,9 @@ export function ProgressBar({
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={pct}
-        className="h-2 w-full overflow-hidden rounded-full bg-surface-3"
+        className="h-3.5 w-full overflow-hidden rounded-full bg-scrim/30"
       >
-        <div
-          className={cn("h-full rounded-full transition-[width] duration-300", tone === "gold" ? "bg-gold" : "bg-primary-gradient")}
-          style={{ width: `${pct}%` }}
-        />
+        <div className={cn("h-full rounded-full transition-[width] duration-300", fills[tone])} style={{ width: `${pct}%` }} />
       </div>
     </div>
   );

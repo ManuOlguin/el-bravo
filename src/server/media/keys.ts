@@ -10,13 +10,14 @@ export const MAX_BYTES = 5 * 1024 * 1024;
 export const MAX_ACTIVITY_PHOTOS = 4;
 
 /** Destino de una subida tal como lo pide el cliente (§5.8). El avatar siempre es del usuario de la sesión. */
-export type UploadTarget = { kind: "activity"; activityId: string } | { kind: "avatar" } | { kind: "group"; groupId: string };
+export type UploadTarget = { kind: "activity"; activityId: string } | { kind: "avatar" } | { kind: "group"; groupId: string } | { kind: "report" };
 
 /** Destino ya resuelto en el server (el avatar lleva el id del usuario de la sesión). */
 export type KeyTarget =
   | { kind: "activity"; activityId: string }
   | { kind: "avatar"; userId: string }
-  | { kind: "group"; groupId: string };
+  | { kind: "group"; groupId: string }
+  | { kind: "report"; userId: string };
 
 const SEGMENT = /^[A-Za-z0-9_-]{1,64}$/;
 const THUMB_SUFFIX = "-thumb";
@@ -36,7 +37,7 @@ function segment(value: string, what: string) {
   return value;
 }
 
-/** Carpeta de un destino: `activities/<id>/`, `avatars/<userId>/` o `groups/<id>/`. */
+/** Carpeta de un destino: `activities/<id>/`, `avatars/<userId>/`, `groups/<id>/` o `reports/<userId>/`. */
 export function keyPrefix(target: KeyTarget): string {
   switch (target.kind) {
     case "activity":
@@ -45,6 +46,8 @@ export function keyPrefix(target: KeyTarget): string {
       return `avatars/${segment(target.userId, "userId")}/`;
     case "group":
       return `groups/${segment(target.groupId, "groupId")}/`;
+    case "report":
+      return `reports/${segment(target.userId, "userId")}/`;
   }
 }
 

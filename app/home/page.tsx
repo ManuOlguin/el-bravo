@@ -1,23 +1,24 @@
 import type { Metadata } from "next";
+import { FriendsFeed } from "@/src/features/home/FriendsFeed";
+import { FirstSteps, NoRoutines } from "@/src/features/home/HomeEmptyState";
+import { HomeFooter } from "@/src/features/home/HomeFooter";
+import { PublishedNotice } from "@/src/features/home/PublishedNotice";
+import { getFriendsTrainedToday, getHomeRoutines, getHomeSeasons } from "@/src/features/home/queries";
+import { pickQuote } from "@/src/features/home/quotes";
+import { RoutinesSection } from "@/src/features/home/RoutinesSection";
+import { SeasonsSection } from "@/src/features/home/SeasonsSection";
+import { weekView } from "@/src/features/home/week";
+import { WeekSection } from "@/src/features/home/WeekSection";
+import { WhatDidYouDo } from "@/src/features/home/WhatDidYouDo";
+import { PushPromptCard } from "@/src/features/notifications/PushPromptCard";
+import { getPointsGained } from "@/src/features/workout/server/points";
+import { listActivityCategoriesForUser } from "@/src/features/workout/server/queries";
 import { localDateOf } from "@/src/lib/time";
 import { requirePageUser } from "@/src/server/auth/dal";
-import { getUserStats } from "@/src/server/stats";
-import { getFriendsFeed, getFriendsLatestWithPhoto } from "@/src/server/social/feed";
-import { followingIds, getFollowSuggestions, relationsFor } from "@/src/server/social/follows";
-import { Greeting } from "@/src/features/home/Greeting";
-import { QuickStart } from "@/src/features/home/QuickStart";
-import { WeekProgress } from "@/src/features/home/WeekProgress";
-import { StreakCard } from "@/src/features/home/StreakCard";
-import { GroupStandingsStrip } from "@/src/features/home/GroupStandingsStrip";
-import { HomeEmptyState } from "@/src/features/home/HomeEmptyState";
-import { FriendsFeed } from "@/src/features/home/FriendsFeed";
-import { getHomeGroupStandings, getQuickRoutines } from "@/src/features/home/queries";
-import { greetingMessage } from "@/src/features/home/logic";
-import { HomeFeed } from "@/src/features/notifications/HomeFeed";
-import { HomeFooter } from "@/src/features/home/HomeFooter";
-import { PushPromptCard } from "@/src/features/notifications/PushPromptCard";
 import { isPushEnabled } from "@/src/server/notifications/push";
-import { pickQuote } from "@/src/features/home/quotes";
+import { getFriendsFeed } from "@/src/server/social/feed";
+import { followingIds } from "@/src/server/social/follows";
+import { getUserStats } from "@/src/server/stats";
 
 export const metadata: Metadata = { title: "Inicio" };
 
@@ -27,61 +28,55 @@ const randomQuote = () => pickQuote(Math.random());
 export default async function HomePage() {
   const user = await requirePageUser();
   const now = new Date();
+  const tz = user.timezone;
+  const today = localDateOf(now, tz);
 
-  const [stats, standings, routines, feed, photos, following] = await Promise.all([
+  const followingList = followingIds(user.id); // una sola vez para las tres
+  const [stats, routines, seasons, friendsToday, feed, following] = await Promise.all([
     getUserStats(user.id, { now }),
-    getHomeGroupStandings(user.id, now),
-    getQuickRoutines(user.id, 3),
-    getFriendsFeed(user.id, { limit: 10 }),
-    getFriendsLatestWithPhoto(user.id, 12),
-    followingIds(user.id),
+    getHomeRoutines(user.id, { now, tz }),
+    getHomeSeasons(user.id, { now }),
+    getFriendsTrainedToday(user.id, { now, tz, following: followingList }),
+    getFriendsFeed(user.id, { limit: 3, following: followingList }),
+    followingList,
+  ]);
+  const [pointsToday, categories] = await Promise.all([
+    // Lo que subió el total hoy, con la semana y los bonos: el número del festejo, no solo el del entrenamiento.
+    getPointsGained(routines.workoutsToday.map((w) => w.activityId), user.id, seasons.live[0]?.seasonId),
+    routines.all.length === 0 ? listActivityCategoriesForUser(user.id) : [],
   ]);
 
-  const suggestionsRaw = following.length === 0 ? await getFollowSuggestions(user.id, 5) : [];
-  const relations = await relationsFor(
-    user.id,
-    suggestionsRaw.map((u) => u.id)
-  );
-  const suggestions = suggestionsRaw.map((u) => ({ ...u, relation: relations.get(u.id) ?? { isFollowing: false, followsMe: false } }));
+  const week = weekView({
+    days: stats.thisWeek.days,
+    done: stats.thisWeek.done,
+    today,
+    goal: stats.thisWeek.goal,
+    streak: stats.currentStreakWeeks,
+    activeWeeks: stats.activeWeeksStreak,
+    totalWorkouts: stats.totals.workouts,
+    pointsToday,
+  });
 
-  const today = localDateOf(now, user.timezone);
   const isNew = stats.totals.workouts === 0;
-  const viewer = { id: user.id, name: user.name };
 
   return (
-    <div className="mx-auto max-w-screen-sm space-y-5">
-      <Greeting
-        name={user.name}
-        photoUrl={user.photoUrl}
-        message={greetingMessage({
-          workoutsThisWeek: stats.thisWeek.workouts,
-          goal: stats.thisWeek.goal,
-          currentStreakWeeks: stats.currentStreakWeeks,
-          totalWorkouts: stats.totals.workouts,
-          days: stats.thisWeek.days,
-          today,
-        })}
-      />
+    <div className="mx-auto -mt-3 grid max-w-screen-sm grid-cols-1 gap-2.5">
+      <h1 className="sr-only">Inicio</h1>
+      <PublishedNotice seasons={seasons.published} />
 
-      <QuickStart routines={routines.top} />
+      {routines.all.length > 0 ? (
+        <RoutinesSection all={routines.all} top={routines.top} workoutsToday={routines.workoutsToday} friendsToday={friendsToday} today={today} />
+      ) : isNew ? null : categories[0] && !categories[0].usesExercises ? (
+        <WhatDidYouDo categories={categories.slice(0, 2)} />
+      ) : (
+        <NoRoutines />
+      )}
+      {isNew ? <FirstSteps groupName={seasons.firstGroup?.name ?? null} hasRoutine={routines.all.length > 0} /> : null}
 
       <PushPromptCard vapidPublicKey={isPushEnabled() ? (process.env.VAPID_PUBLIC_KEY ?? null) : null} />
-
-      {isNew ? (
-        <HomeEmptyState hasGroup={standings.groupCount > 0} hasRoutine={routines.total > 0} />
-      ) : (
-        <div className="grid gap-3 sm:grid-cols-2">
-          <WeekProgress days={stats.thisWeek.days} today={today} workouts={stats.thisWeek.workouts} goal={stats.thisWeek.goal} />
-          <StreakCard current={stats.currentStreakWeeks} best={stats.bestStreakWeeks} activeWeeks={stats.activeWeeksStreak} goal={stats.thisWeek.goal} />
-        </div>
-      )}
-
-      <GroupStandingsStrip cards={standings.cards} />
-
-      <FriendsFeed feed={feed} photos={photos} followingCount={following.length} suggestions={suggestions} viewer={viewer} viewerTz={user.timezone} />
-
-      <HomeFeed userId={user.id} tz={user.timezone} />
-
+      <WeekSection week={week} />
+      <SeasonsSection seasons={seasons} />
+      <FriendsFeed feed={feed} followingCount={following.length} viewer={{ id: user.id, name: user.name }} viewerTz={tz} />
       <HomeFooter quote={randomQuote()} />
     </div>
   );

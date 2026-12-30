@@ -1,47 +1,63 @@
 import Link from "next/link";
-import { Card, cn } from "@/src/components/ui";
-import { LOG_WORKOUT_HREF } from "./QuickStart";
+import { Card, cn, EmptyState, Icon, LinkButton, Section } from "@/src/components/ui";
+import { LOG_WORKOUT_HREF, RegisterButton } from "./QuickStart";
 
-type Step = { title: string; description: string; href: string; done: boolean };
-
-/** Primeros pasos para un usuario nuevo (sin entrenamientos). */
-export function HomeEmptyState({ hasGroup, hasRoutine }: { hasGroup: boolean; hasRoutine: boolean }) {
-  const steps: Step[] = [
-    { title: "Unite o creá un grupo", description: "Competí por temporadas con tus amigos.", href: "/groups", done: hasGroup },
-    { title: "Registrá tu primer entrenamiento", description: "Cualquier actividad suma.", href: LOG_WORKOUT_HREF, done: false },
-    { title: "Creá una rutina", description: "Para arrancar más rápido la próxima vez.", href: "/routines/new", done: hasRoutine },
+/** Sin entrenamientos. Con una rutina ya creada va debajo de "Tus rutinas", que trae el botón de registrar. */
+export function FirstSteps({ groupName, hasRoutine }: { groupName: string | null; hasRoutine: boolean }) {
+  const steps = [
+    { title: "Unite o creá un grupo", detail: groupName ? `Ya estás en ${groupName}.` : "Competí por temporadas con tus amigos.", href: "/groups", done: groupName !== null },
+    { title: "Registrá tu primer entrenamiento", detail: "Cualquier actividad suma.", href: LOG_WORKOUT_HREF, done: false },
+    { title: "Creá una rutina", detail: "Para arrancar más rápido la próxima vez.", href: "/routines/new", done: hasRoutine },
   ];
   return (
-    <Card as="section" className="space-y-3">
-      <h2 className="text-lg font-bold">Arrancá en 3 pasos</h2>
-      <ol className="space-y-2">
-        {steps.map((s, i) => (
-          <li key={s.title}>
-            <Link
-              href={s.href}
-              className="flex items-center gap-3 rounded-xl bg-surface-2 p-3 transition-[transform,background-color] duration-100 hover:bg-surface-3 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-            >
-              <span
-                aria-hidden="true"
-                className={cn(
-                  "grid h-8 w-8 shrink-0 place-items-center rounded-full text-sm font-bold",
-                  s.done ? "bg-primary text-on-primary" : "border-2 border-border text-fg-muted"
-                )}
-              >
-                {s.done ? "✓" : i + 1}
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className={cn("block font-semibold", s.done && "text-fg-muted line-through")}>{s.title}</span>
-                <span className="block text-sm text-fg-muted">{s.description}</span>
-              </span>
-              {s.done && <span className="sr-only">(hecho)</span>}
-              <span aria-hidden="true" className="text-fg-subtle">
-                ›
-              </span>
-            </Link>
-          </li>
-        ))}
-      </ol>
-    </Card>
+    <Section title="Arrancá en 3 pasos">
+      <div className="grid grid-cols-1 gap-3">
+        <Card>
+          <ol className="grid grid-cols-1 gap-1">
+            {steps.map((s, i) => (
+              <li key={s.href}>
+                <Link href={s.href} className="flex min-h-14 items-center gap-3">
+                  <span className={cn("grid h-8 w-8 shrink-0 place-items-center rounded-full text-ui-sm font-bold", s.done ? "bg-primary text-on-primary" : "ring-2 ring-fg-muted ring-inset")}>{s.done ? <Icon name="check" size={18} /> : i + 1}</span>
+                  <span className="min-w-0 flex-1 hyphens-auto [overflow-wrap:anywhere]">
+                    <span className="block text-ui-sm font-semibold">{s.title}</span>
+                    <span className="block text-ui-xs text-fg-muted">{s.detail}</span>
+                    {s.done ? <span className="sr-only">Hecho</span> : null}
+                  </span>
+                  <Icon name="chevron-right" size={18} className="shrink-0 text-fg-muted" />
+                </Link>
+              </li>
+            ))}
+          </ol>
+        </Card>
+        {hasRoutine ? null : <RegisterButton />}
+      </div>
+    </Section>
+  );
+}
+
+/** Ya entrenó con ejercicios y no tiene rutinas. */
+export function NoRoutines() {
+  return (
+    <Section title="Tus rutinas">
+      <div className="grid grid-cols-1 gap-3">
+        <EmptyState
+          tone="green"
+          pose="lift"
+          title="Todavía no tenés ninguna."
+          description="Armá la tuya o arrancá con la de alguien del grupo."
+          action={
+            <>
+              <LinkButton href="/routines/new" variant="secondary" fullWidth>
+                Crear una
+              </LinkButton>
+              <LinkButton href="/routines/people" variant="secondary" fullWidth>
+                Copiar la de un amigo
+              </LinkButton>
+            </>
+          }
+        />
+        <RegisterButton />
+      </div>
+    </Section>
   );
 }

@@ -7,7 +7,8 @@ import { addDays, weekKeyOfLocalDate } from "@/src/lib/time";
 import { dayPoints } from "@/src/server/scoring/compute";
 import { SEASON_AWARD_TYPES, type SeasonAwardType } from "@/src/server/scoring/awards";
 import { rangesOverlap, seasonInputSchema, type SeasonInput } from "@/src/schemas/season";
-import { DEFAULT_RULES, scoringRulesOf, type SeasonRulesView, type SeasonSummary } from "./types";
+import type { PointsVisibility } from "@/src/server/seasons/visibility-core";
+import { DEFAULT_RULES, scoringRulesOf, type SeasonRulesView, type EditableSeason } from "./types";
 
 export type CategoryOption = { id: string; slug: string; name: string };
 export type CategoryDraft = { enabled: boolean; weight: number };
@@ -34,7 +35,10 @@ export type SeasonFormState = {
   endDate: string;
   weeklyGoal: number | null;
   minDailyMinutes: number | null;
-  resultsReveal: "auto" | "manual";
+  pointsVisibility: PointsVisibility;
+  showAwards: boolean;
+  showAwardPoints: boolean;
+  showAwardLeaders: boolean;
   categories: Record<string, CategoryDraft>; // por activityCategoryId
   awards: Record<SeasonAwardType, AwardDraft>;
   rules: RulesDraft;
@@ -93,7 +97,10 @@ export function initialSeasonForm(categories: CategoryOption[], today: string): 
     endDate: addDays(start, DEFAULT_SEASON_DAYS - 1),
     weeklyGoal: DEFAULT_RULES.weeklyGoal,
     minDailyMinutes: DEFAULT_RULES.minDailyMinutes,
-    resultsReveal: "auto",
+    pointsVisibility: "all",
+    showAwards: false,
+    showAwardPoints: false,
+    showAwardLeaders: false,
     categories: Object.fromEntries(categories.map((c) => [c.id, { enabled: true, weight: 1 }])),
     awards: emptyAwards(DEFAULT_AWARDS),
     rules: defaultRules(),
@@ -101,7 +108,7 @@ export function initialSeasonForm(categories: CategoryOption[], today: string): 
 }
 
 /** Estado para editar una temporada existente. Las categorías que no estaban quedan apagadas (×1 si se prenden). */
-export function seasonFormFromSummary(s: SeasonSummary, categories: CategoryOption[]): SeasonFormState {
+export function seasonFormFromSummary(s: EditableSeason, categories: CategoryOption[]): SeasonFormState {
   const weights = new Map(s.categories.map((c) => [c.id, c.weight]));
   const awards = emptyAwards();
   for (const a of s.awards) awards[a.awardType] = { enabled: true, bonusPoints: a.bonusPoints };
@@ -112,7 +119,10 @@ export function seasonFormFromSummary(s: SeasonSummary, categories: CategoryOpti
     endDate: s.endDate,
     weeklyGoal: s.rules.weeklyGoal,
     minDailyMinutes: s.rules.minDailyMinutes,
-    resultsReveal: s.resultsReveal,
+    pointsVisibility: s.pointsVisibility,
+    showAwards: s.showAwards,
+    showAwardPoints: s.showAwardPoints,
+    showAwardLeaders: s.showAwardLeaders,
     categories: Object.fromEntries(
       categories.map((c) => {
         const w = weights.get(c.id);
@@ -164,7 +174,10 @@ export function toSeasonInput(state: SeasonFormState, groupId: string): SeasonIn
     endDate: state.endDate,
     weeklyGoal: num(state.weeklyGoal),
     minDailyMinutes: num(state.minDailyMinutes),
-    resultsReveal: state.resultsReveal,
+    pointsVisibility: state.pointsVisibility,
+    showAwards: state.showAwards,
+    showAwardPoints: state.showAwards && state.showAwardPoints,
+    showAwardLeaders: state.showAwards && state.pointsVisibility === "all" && state.showAwardLeaders,
     categories: Object.entries(state.categories)
       .filter(([, c]) => c.enabled)
       .map(([activityCategoryId, c]) => ({ activityCategoryId, weight: c.weight })),

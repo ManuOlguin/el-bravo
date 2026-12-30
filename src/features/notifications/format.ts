@@ -54,8 +54,3 @@ export function highlight(title: string, emphasis: string[]): { text: string; st
   }
   return parts;
 }
-
-/** "9+" a partir de 10 para no romper el círculo de la campana. */
-export function badgeCount(n: number): string {
-  return n > 9 ? "9+" : String(n);
-}

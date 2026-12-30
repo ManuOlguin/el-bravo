@@ -2,7 +2,8 @@
  * Métricas de por vida para insignias (roadmap D2). Funciones puras: no hay I/O.
  * El valor de cada métrica se compara contra los umbrales de `BadgeLevel` en `evaluate.ts`.
  */
-import { addWeeks, localTimeOf, weekKeyOf, type WeekKey } from "@/src/lib/time";
+import { localDateOf, localTimeOf } from "@/src/lib/time";
+import { bestStreak, countByWeek, metWeeks, type WeekRules } from "@/src/server/stats/week";
 
 export type MetricActivity = {
   id: string;
@@ -33,30 +34,16 @@ export const METRIC_KEYS: readonly MetricKey[] = [
 
 export type MetricParams = { categories?: string[]; groupKey?: string; minPercentage?: number; beforeHour?: number };
 
-export type MetricContext = { activities: MetricActivity[]; timezone: string; weeklyGoal: number; now: Date };
+export type MetricContext = { activities: MetricActivity[]; timezone: string; now: Date } & WeekRules;
 
 export function isMetricKey(value: string): value is MetricKey {
   return (METRIC_KEYS as readonly string[]).includes(value);
 }
 
-/** Mejor racha histórica de semanas consecutivas (lunes a domingo, zona del usuario) con ≥ `weeklyGoal` actividades. */
-function bestGoalStreak(activities: MetricActivity[], tz: string, weeklyGoal: number): number {
-  const goal = Math.max(1, weeklyGoal);
-  const perWeek = new Map<WeekKey, number>();
-  for (const a of activities) {
-    const w = weekKeyOf(a.startedAt, tz);
-    perWeek.set(w, (perWeek.get(w) ?? 0) + 1);
-  }
-  const metWeeks = [...perWeek.entries()].filter(([, n]) => n >= goal).map(([w]) => w).sort();
-  let best = 0;
-  let run = 0;
-  let prev: WeekKey | null = null;
-  for (const w of metWeeks) {
-    run = prev !== null && addWeeks(prev, 1) === w ? run + 1 : 1;
-    best = Math.max(best, run);
-    prev = w;
-  }
-  return best;
+/** Mejor racha histórica de semanas cumplidas, con el objetivo que valía en cada una. */
+function bestGoalStreak({ activities, timezone, goals, countsDaysFrom }: MetricContext): number {
+  const dates = activities.map((a) => localDateOf(a.startedAt, timezone));
+  return bestStreak(metWeeks(countByWeek(dates, countsDaysFrom), goals));
 }
 
 /** Series completas cuyo ejercicio trabaja `groupKey` con ≥ `minPercentage` % (sumando los músculos del grupo). */
@@ -83,7 +70,7 @@ export function computeMetric(key: MetricKey, params: MetricParams, ctx: MetricC
       return activities.filter((a) => cats.has(a.categorySlug)).length;
     }
     case "best_goal_streak":
-      return bestGoalStreak(activities, timezone, ctx.weeklyGoal);
+      return bestGoalStreak(ctx);
     case "muscle_sets":
       return muscleSets(activities, params.groupKey, params.minPercentage ?? 30);
     case "distinct_categories":

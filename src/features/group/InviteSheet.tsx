@@ -1,125 +1,125 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
-import { Button, Sheet, Spinner, toast, toastResult, useConfirm } from "@/src/components/ui";
+import { Button, ConfirmDanger, Sheet, Spinner, toast, toastResult } from "@/src/components/ui";
+import { InviteFriendsList } from "@/src/features/social/InviteFriendsSheet";
 import { formatDateTime } from "@/src/lib/time";
 import { getInviteCodeAction, regenerateInviteCodeAction } from "@/src/server/actions/groups";
-import { InviteFriendsSheet } from "@/src/features/social/InviteFriendsSheet";
+import { orOffline } from "./offline";
 
-function browserTz() {
-  return Intl.DateTimeFormat().resolvedOptions().timeZone;
+type Props = { open: boolean; onClose(): void; groupId: string; groupName: string; memberIds: string[]; /** Solo un admin puede cambiar el código. */ isAdmin: boolean };
+
+/** Invitar, todo junto: compartir el link, el código a la vista y tus amigos de la app. Para quien puede invitar (`canInvite`). */
+export function InviteSheet({ open, onClose, ...props }: Props) {
+  return (
+    <Sheet open={open} onClose={onClose} title="Invitar">
+      {/* Se monta al abrir: pide el código vigente cada vez. */}
+      {open ? <Body {...props} onClose={onClose} /> : null}
+    </Sheet>
+  );
 }
 
 /** Link que se comparte: abre /groups/join con el código cargado. */
-export function inviteLink(code: string) {
-  return `${window.location.origin}/groups/join?code=${encodeURIComponent(code)}`;
-}
+const inviteLink = (code: string) => `${window.location.origin}/groups/join?code=${encodeURIComponent(code)}`;
 
-async function copyText(text: string, okMessage: string) {
+async function copyText(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);
-    toast.success(okMessage);
+    return true;
   } catch {
     toast.error("No pudimos copiar. Copialo a mano.");
+    return false;
   }
 }
 
-/**
- * Invitar al grupo (solo admins): código grande, copiar, compartir (`navigator.share` con fallback a
- * copiar el link), regenerar e invitar amigos sin código.
- */
-export function InviteSheet({
-  groupId,
-  groupName,
-  memberIds,
-  open,
-  onClose,
-}: {
-  groupId: string;
-  groupName: string;
-  memberIds: string[];
-  open: boolean;
-  onClose(): void;
-}) {
-  const confirm = useConfirm();
-  const [code, setCode] = useState<string | null>(null);
-  const [expiresAt, setExpiresAt] = useState<Date | null>(null);
-  const [friendsOpen, setFriendsOpen] = useState(false);
-  const [loading, startLoading] = useTransition();
-  const [regenerating, startRegenerate] = useTransition();
+function Body({ groupId, groupName, memberIds, isAdmin, onClose }: Omit<Props, "open">) {
+  const [invite, setInvite] = useState<{ code: string; expiresAt: Date } | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const [regenerating, start] = useTransition();
 
   useEffect(() => {
-    if (!open) return;
-    startLoading(async () => {
-      const r = await getInviteCodeAction(groupId);
-      if (r.ok) {
-        setCode(r.data.code);
-        setExpiresAt(new Date(r.data.expiresAt));
-      } else toast.error(r.error);
+    let alive = true;
+    void orOffline(getInviteCodeAction(groupId)).then((r) => {
+      if (!alive) return;
+      if (r.ok) setInvite({ code: r.data.code, expiresAt: new Date(r.data.expiresAt) });
+      else toast.error(r.error);
     });
-  }, [open, groupId]);
+    return () => {
+      alive = false;
+    };
+  }, [groupId]);
 
   async function share() {
-    if (!code) return;
-    const url = inviteLink(code);
-    const text = `Sumate a "${groupName}" en El Bravo. Código: ${code}`;
+    if (!invite) return;
+    const url = inviteLink(invite.code);
+    const text = `Sumate a "${groupName}" en El Bravo. Código: ${invite.code}`;
     if (typeof navigator.share === "function") {
       try {
         await navigator.share({ title: "El Bravo", text, url });
         return;
       } catch (e) {
-        if ((e as { name?: string })?.name === "AbortError") return; // el usuario cerró el menú
+        if ((e as { name?: string })?.name === "AbortError") return; // cerró el menú
       }
     }
-    await copyText(`${text}\n${url}`, "Copiamos la invitación. Pegala donde quieras.");
+    if (await copyText(`${text}\n${url}`)) toast.success("Copiamos la invitación. Pegala donde quieras.");
   }
 
-  async function regenerate() {
-    const okToGo = await confirm({
-      title: "¿Generar un código nuevo?",
-      description: "El código actual deja de funcionar. Los que ya están en el grupo no se ven afectados.",
-      confirmLabel: "Generar nuevo",
-      danger: true,
-    });
-    if (!okToGo) return;
-    startRegenerate(async () => {
-      const r = await regenerateInviteCodeAction(groupId);
-      if (toastResult(r)) {
-        setCode(r.data.code);
-        setExpiresAt(new Date(r.data.expiresAt));
-      }
-    });
+  async function copyCode() {
+    if (!invite || !(await copyText(invite.code))) return;
+    setCopied(true);
+    toast.success("Código copiado");
   }
+
+  const regenerate = () =>
+    start(async () => {
+      const r = await orOffline(regenerateInviteCodeAction(groupId));
+      if (!toastResult(r) || !r.ok) return;
+      setInvite({ code: r.data.code, expiresAt: new Date(r.data.expiresAt) });
+      setCopied(false);
+      setAsking(false);
+    });
 
   return (
     <>
-      <Sheet open={open} onClose={onClose} title="Invitar al grupo">
-        <div className="space-y-4">
-          <p className="text-sm text-fg-muted">Pasales este código o compartí el link. No distingue mayúsculas.</p>
-          <div
-            className="flex h-20 items-center justify-center rounded-card bg-surface-2 font-mono text-3xl font-bold tracking-[0.25em] select-all"
-            aria-live="polite"
-          >
-            {loading && !code ? <Spinner /> : (code ?? "—")}
-          </div>
-          {expiresAt && <p className="text-center text-xs text-fg-subtle">Vence el {formatDateTime(expiresAt, browserTz())}</p>}
-          <div className="grid grid-cols-2 gap-2">
-            <Button variant="secondary" disabled={!code} onClick={() => code && copyText(code, "Código copiado")}>
-              Copiar código
-            </Button>
-            <Button disabled={!code} onClick={share}>
-              Compartir
-            </Button>
-          </div>
-          <Button variant="secondary" fullWidth onClick={() => setFriendsOpen(true)}>
-            Invitar amigos de la app
-          </Button>
-          <Button variant="ghost" fullWidth pending={regenerating} onClick={regenerate}>
-            Generar código nuevo
+      <Button size="lg" icon="share" fullWidth disabled={!invite} onClick={share}>
+        Compartir el link
+      </Button>
+      <div className="mt-3 rounded-2xl bg-well p-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <p className="min-w-[min(100%,9rem)] flex-1">
+            <span className="block text-ui-xs text-fg-muted">Código del grupo</span>
+            <b className="block min-h-7 font-number text-ui-lg tracking-[0.04em] break-all select-all" aria-live="polite">
+              {invite ? invite.code : <Spinner size={18} />}
+            </b>
+          </p>
+          <Button variant="secondary" size="sm" disabled={!invite} onClick={copyCode}>
+            {copied ? "Copiado" : "Copiar"}
           </Button>
         </div>
-      </Sheet>
-      <InviteFriendsSheet groupId={groupId} open={friendsOpen} onClose={() => setFriendsOpen(false)} memberIds={memberIds} />
+        {invite ? (
+          <p className="mt-1 text-ui-xs text-fg-muted">Vence {formatDateTime(invite.expiresAt, Intl.DateTimeFormat().resolvedOptions().timeZone)}</p>
+        ) : null}
+        {isAdmin ? (
+          <Button variant="plain" size="sm" className="-mb-1.5 -ml-3.5" disabled={!invite} onClick={() => setAsking(true)}>
+            Generar otro
+          </Button>
+        ) : null}
+      </div>
+
+      <h3 className="mt-4.5 mb-2 text-ui-sm font-bold">Tus amigos de la app</h3>
+      <InviteFriendsList groupId={groupId} memberIds={memberIds} onDone={onClose} />
+
+      <ConfirmDanger
+        open={asking}
+        onClose={() => setAsking(false)}
+        title="¿Generar un código nuevo?"
+        description="El código y el link de ahora dejan de funcionar. A los que ya están en el grupo no les cambia nada."
+        confirmLabel="Generar nuevo"
+        safeLabel="Dejar este"
+        pending={regenerating}
+        onConfirm={regenerate}
+      />
     </>
   );
 }

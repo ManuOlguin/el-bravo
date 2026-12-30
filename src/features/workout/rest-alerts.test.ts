@@ -46,4 +46,10 @@ describe("descanso guardado", () => {
     store.set(KEY, JSON.stringify({ startMs: "ayer" }));
     expect(readRestTimer(KEY, T0)).toBeNull();
   });
+
+  it("un descanso frenado no vence aunque pasen horas", () => {
+    const key = restTimerKey("workout-draft:live:r1");
+    writeRestTimer(key, { id: 1, startMs: 1_000, totalS: 90, frozenLeftS: 45 });
+    expect(readRestTimer(key, 1_000 + 5 * 3_600_000)).toEqual({ id: 1, startMs: 1_000, totalS: 90, frozenLeftS: 45 });
+  });
 });

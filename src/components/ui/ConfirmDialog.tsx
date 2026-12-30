@@ -2,13 +2,17 @@
 import { createContext, useCallback, useContext, useRef, useState } from "react";
 import { Modal } from "./Modal";
 import { Button } from "./Button";
+import { ConfirmDanger } from "./ConfirmDanger";
 
 export type ConfirmOptions = {
   title: string;
   description?: string;
   confirmLabel?: string;
   cancelLabel?: string;
+  /** Lo que borra: se muestra con `ConfirmDanger`. */
   danger?: boolean;
+  /** Con `danger`: pide escribir esta palabra. */
+  typeToConfirm?: string;
 };
 
 type ConfirmFn = (o: ConfirmOptions) => Promise<boolean>;
@@ -39,13 +43,23 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
   return (
     <Ctx.Provider value={confirm}>
       {children}
-      <Modal open={!!opts} onClose={() => close(false)} title={opts?.title}>
-        {opts?.description && <p className="mb-4 text-sm text-fg-muted">{opts.description}</p>}
-        <div className="flex justify-end gap-2">
-          <Button variant="ghost" onClick={() => close(false)}>
+      <ConfirmDanger
+        open={!!opts?.danger}
+        title={opts?.title ?? ""}
+        description={opts?.description}
+        confirmLabel={opts?.confirmLabel ?? "Confirmar"}
+        safeLabel={opts?.cancelLabel}
+        typeToConfirm={opts?.typeToConfirm}
+        onConfirm={() => close(true)}
+        onClose={() => close(false)}
+      />
+      <Modal open={!!opts && !opts.danger} onClose={() => close(false)} title={opts?.title}>
+        {opts?.description && <p className="mb-5 text-ui-sm text-fg-muted">{opts.description}</p>}
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button variant="plain" onClick={() => close(false)}>
             {opts?.cancelLabel ?? "Cancelar"}
           </Button>
-          <Button variant={opts?.danger ? "danger" : "primary"} onClick={() => close(true)} autoFocus>
+          <Button onClick={() => close(true)} autoFocus>
             {opts?.confirmLabel ?? "Confirmar"}
           </Button>
         </div>

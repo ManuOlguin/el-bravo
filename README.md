@@ -2,6 +2,7 @@
 
 App para entrenar en grupo: registrás tus entrenamientos (tipo Strong: ejercicios, series, pesos y tiempos), tus amigos los ven y compiten en **temporadas** por constancia y tiempo entrenado. Las insignias son logros personales. Es mobile-first, solo en modo oscuro, y se instala en el celular como PWA.
 
+- **Identidad:** "Juego", un solo diseño oscuro. Un color por tipo de contenido, lima para la acción principal y letra Mona Sans. Los colores viven en `app/globals.css`. La spec está en [`docs/superpowers/specs/2026-12-28-evolucion-ux-ui-design.md`](docs/superpowers/specs/2026-12-28-evolucion-ux-ui-design.md).
 - **Puntos (D1):** cada día entrenado suma 10 pts por presentarte, más puntos por el tiempo, que crecen cada vez más despacio (30 min = 20 pts, 1 h = 26, 2 h = 33). Varias actividades el mismo día se suman al tiempo del día. Además, +20 por cumplir los días de la semana y +5 extra por cada semana seguida de racha (hasta +25).
 - **Plan y decisiones:** [`docs/superpowers/plans/2026-10-31-el-bravo-v2/00-roadmap.md`](docs/superpowers/plans/2026-10-31-el-bravo-v2/00-roadmap.md) (arquitectura, contratos entre módulos y decisiones D1–D13). El avance está en [`PROGRESO.md`](docs/superpowers/plans/2026-10-31-el-bravo-v2/PROGRESO.md).
 
@@ -31,6 +32,8 @@ Opcional:
 - **Datos de demo:** `npx tsx scripts/dev/seed-group-demo.ts [--reveal manual] [--ended]` crea 3 usuarios (`ana@demo.test` / `demo1234`, etc.) con un grupo y una temporada con datos.
 - **Fotos sin cuenta de Cloudflare:** MinIO local (`brew install minio`) con el bucket `elbravo-media` y las variables `R2_*` apuntando a `http://127.0.0.1:9000` (ver `R2_ENDPOINT` en `.env.example`). Para producción, ver [`docs/r2-setup.md`](docs/r2-setup.md).
 - **Catálogo de componentes:** `/dev/ui`, solo en desarrollo.
+
+Los comandos contra producción o su copia pasan por `scripts/prod/with-db.sh`, que pide confirmación y no muestra la clave.
 
 Nunca uses `prisma db push`. Todo cambio de schema va en una migración (`npx prisma migrate dev --name …`).
 

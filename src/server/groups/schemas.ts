@@ -27,6 +27,7 @@ export const updateGroupSchema = z.object({
   description,
   photoUrl: optionalUrl,
   timezone,
+  membersCanInvite: z.boolean().optional(),
 });
 
 export const idSchema = z.string({ error: "Identificador inválido." }).min(1, { error: "Identificador inválido." }).max(64);

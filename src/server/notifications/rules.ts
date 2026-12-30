@@ -5,7 +5,7 @@
 import type { NotificationType } from "@prisma/client";
 import type { ActivityEffects } from "@/src/server/activities/effects";
 import { romanLevel } from "@/src/features/badges/levels";
-import { formatDuration } from "@/src/lib/time";
+import { formatDuration, formatLocalDate } from "@/src/lib/time";
 import { emojiFromKey, isReactionEmoji } from "@/src/server/social/reaction-types";
 
 export type GroupContext = {
@@ -23,8 +23,12 @@ export type GroupContext = {
   actorWorkoutsThisWeek: number;
   /** Cuántos otros miembros tienen al menos una actividad esa semana. */
   othersWithWorkoutThisWeek: number;
-  weeklyGoal: number;
+  /** La semana que se mide contra el objetivo: la de la temporada o, si el grupo no tiene, la personal del actor. */
+  goalWeek: GoalWeek;
 };
+
+/** `before` y `done`: lo que sumaba la semana sin esta actividad y con ella. */
+export type GoalWeek = { weekKey: string; goal: number; before: number; done: number };
 
 export type SeasonContext = {
   seasonId: string;
@@ -87,7 +91,6 @@ export function planActivityNotifications(ctx: RuleContext, activityId: string):
 
   for (const g of ctx.groups) {
     const recipients = others(g.memberIds, actorId);
-    const data = { groupName: g.groupName, weekKey: g.weekKey };
     if (g.isCurrentWeek && g.isNewDay && g.actorWorkoutsThisWeek === 1 && g.othersWithWorkoutThisWeek === 0) {
       push({
         recipientIds: recipients,
@@ -95,19 +98,20 @@ export function planActivityNotifications(ctx: RuleContext, activityId: string):
         actorId,
         groupId: g.groupId,
         activityId,
-        data,
+        data: { groupName: g.groupName, weekKey: g.weekKey },
         dedupe: (r) => `first_week:${g.groupId}:${g.weekKey}:${r}`,
       });
     }
-    if (g.isNewDay && g.weeklyGoal > 0 && g.actorWorkoutsThisWeek === g.weeklyGoal) {
+    const { weekKey, goal, before, done } = g.goalWeek;
+    if (goal > 0 && before < goal && done >= goal) {
       push({
         recipientIds: recipients,
         type: "weekly_goal_met",
         actorId,
         groupId: g.groupId,
         activityId,
-        data: { ...data, goal: g.weeklyGoal },
-        dedupe: (r) => `goal:${g.groupId}:${g.weekKey}:${actorId}:${r}`,
+        data: { groupName: g.groupName, weekKey, goal },
+        dedupe: (r) => `goal:${g.groupId}:${weekKey}:${actorId}:${r}`,
       });
     }
   }
@@ -277,6 +281,64 @@ export function renderNotification(type: NotificationType, data: Record<string, 
         href: "/routines",
         emphasis: [mine],
       };
+    }
+    // Los comentarios dicen qué `data` guarda quien emite, además de los nombres que suma `notify`.
+    // season_rules_changed: { reason: "rules" | "dates" | "timezone" }, { kind: "member_disqualified", name } o { kind: "reopened" }
+    case "season_rules_changed": {
+      if (data.kind === "member_disqualified") {
+        const name = str(data.name) ?? "una persona";
+        return { icon: "🛠️", title: `${actor} anuló los puntos de ${name} en ${season}`, href: seasonHref, emphasis: [actor, name, season] };
+      }
+      if (data.kind === "reopened") {
+        return { icon: "🛠️", title: `${actor} reabrió ${season}`, body: "Los puntos se recalcularon y falta entregar los premios de nuevo.", href: seasonHref, emphasis: [actor, season] };
+      }
+      if (data.kind === "member_restored") {
+        // Fuera del grupo no puede abrir la temporada.
+        const href = data.outside === true ? "/groups" : seasonHref;
+        return { icon: "🛠️", title: `${actor} te devolvió los puntos en ${season}`, href, emphasis: [actor, season] };
+      }
+      const body = "Los puntos se recalcularon.";
+      if (data.reason === "timezone") {
+        return { icon: "🛠️", title: `${actor} cambió la zona horaria de ${group}`, body, href: groupHref, emphasis: [actor, group] };
+      }
+      const what = data.reason === "dates" ? "fechas" : "reglas";
+      return { icon: "🛠️", title: `${actor} cambió las ${what} de ${season}`, body, href: seasonHref, emphasis: [actor, season] };
+    }
+    case "season_closed_early": // sin datos propios: vale para cerrar antes y para adelantar la fecha
+      return { icon: "🏁", title: `${actor} adelantó el final de ${season}`, href: seasonHref, emphasis: [actor, season] };
+    // group_owner_changed: { newOwnerId, newOwnerName }
+    case "group_owner_changed": {
+      if (str(data.newOwnerId) === viewerId) return { icon: "🔑", title: `${group} ahora es tuyo`, href: groupHref, emphasis: [group] };
+      const owner = str(data.newOwnerName) ?? "otra persona";
+      return { icon: "🔑", title: `${group} ahora es de ${owner}`, href: groupHref, emphasis: [group, owner] };
+    }
+    // season_results_pending: { kind: "auto_publish", publishesOn: "YYYY-MM-DD" } o { kind: "reminder" }
+    case "season_results_pending": {
+      const publishesOn = str(data.publishesOn);
+      if (data.kind === "auto_publish" && publishesOn && /^\d{4}-\d{2}-\d{2}$/.test(publishesOn)) {
+        return {
+          icon: "🏆",
+          title: `Los resultados de ${season} se publican solos`,
+          body: `El ${formatLocalDate(publishesOn)}, si no los entregás antes.`,
+          href: seasonHref,
+          emphasis: [season],
+        };
+      }
+      return { icon: "🏆", title: `Falta entregar los resultados de ${season}`, href: seasonHref, emphasis: [season] };
+    }
+    case "week_last_day":
+      return { icon: "⏰", title: "Hoy es el último día para cumplir tu semana", href: "/home", emphasis: ["último día"] };
+    // season_days_left: { days } (0 = termina hoy)
+    case "season_days_left": {
+      const days = num(data.days) ?? 0;
+      const title = days <= 0 ? `Hoy es el último día de ${season}` : days === 1 ? `Queda 1 día de ${season}` : `Quedan ${days} días de ${season}`;
+      return { icon: "⏳", title, href: groupHref, emphasis: [season] };
+    }
+    // rival_close: { points }
+    case "rival_close": {
+      const points = num(data.points) ?? 0;
+      const title = points <= 0 ? `${actor} te empató en ${season}` : `${actor} quedó a ${points === 1 ? "1 punto tuyo" : `${points} puntos tuyos`}`;
+      return { icon: "👀", title, ...(points > 0 ? { body: season } : {}), href: seasonHref, emphasis: [actor] };
     }
     case "weekly_digest":
       return { icon: "📬", title: "Tu resumen semanal", href: "/home", emphasis: [] };

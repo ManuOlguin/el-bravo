@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { groupExercises, toGroupView, visibleGroups, type CurationExercise } from "./groups";
 
 const ex = (id: string, name: string, o: Partial<CurationExercise> = {}): CurationExercise => ({
-  id, name, nameEn: null, createdByUserId: `u-${id}`, creatorName: null, source: "user",
+  id, name, nameEn: null, createdByUserId: `u-${id}`, creatorName: "Usuario", source: "user",
   equipment: "machine", measureType: "reps", tracksWeight: true, muscles: [], aliases: [],
   curationStatus: "pending", curationIgnoredUsers: null, routineIds: [], activityIds: [], ...o,
 });

@@ -4,7 +4,7 @@
 import { z } from "zod";
 import { requireGroupMember } from "@/src/server/auth/dal";
 import { ok, parseInput, runAction, type ActionResult } from "@/src/server/http/result";
-import { getGroupFeed, type GroupFeedPage } from "./data";
+import { getGroupFeed, type GroupFeedPage } from "./page-data";
 
 const input = z.object({ groupId: z.string().min(1).max(64), cursor: z.string().max(200).nullable() });
 

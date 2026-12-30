@@ -1,7 +1,9 @@
 // Tipos de la experiencia de temporada (W2-2). Puros: se importan desde cliente y servidor.
+import type { Who } from "@/src/components/ui/who";
 import type { SeasonRules } from "@/src/server/scoring/types";
 import type { SeasonAwardType } from "@/src/server/scoring/awards";
 import type { SeasonStatus } from "@/src/server/seasons/status";
+import type { PointsVisibility } from "@/src/server/seasons/visibility-core";
 
 export type { SeasonStatus } from "@/src/server/seasons/status";
 export type { SeasonAwardType } from "@/src/server/scoring/awards";
@@ -29,14 +31,25 @@ export type SeasonSummary = {
   endDate: string;
   status: SeasonStatus;
   resultsReveal: "auto" | "manual";
+  pointsVisibility: PointsVisibility;
+  showAwards: boolean;
+  showAwardPoints: boolean;
+  showAwardLeaders: boolean;
+  resultsOpenedAt: string | null; // ISO
+  resultsOpenedById: string | null;
+  resultsDelivery: "app" | "in_person" | null;
   resultsPublished: boolean;
   joined: boolean;
   memberCount: number;
   weeklyGoal: number;
   categories: { id: string; name: string; weight: number }[]; // ordenadas como el catálogo
-  awards: { awardType: SeasonAwardType; bonusPoints: number }[];
+  /** `bonusPoints` en `null`: la temporada no muestra cuántos puntos da cada uno. */
+  awards: { awardType: SeasonAwardType; bonusPoints: number | null }[];
   rules: SeasonRulesView;
 };
+
+/** La que se edita: con los puntos de los premios siempre, porque guardar los vuelve a escribir. */
+export type EditableSeason = Omit<SeasonSummary, "awards"> & { awards: { awardType: SeasonAwardType; bonusPoints: number }[] };
 
 /** Valores por defecto de D1 (iguales a los defaults del schema de Prisma). */
 export const DEFAULT_RULES: SeasonRulesView = {
@@ -67,3 +80,6 @@ export function resultsVisible(s: Pick<SeasonSummary, "status" | "resultsPublish
 export function awaitingResults(s: Pick<SeasonSummary, "status" | "resultsPublished">) {
   return s.status === "ended" || (s.status === "finalized" && !s.resultsPublished);
 }
+
+/** Quién abrió los resultados. `gone`: borró su cuenta, y se dice sin nombrarla. */
+export type OpenedBy = Who & { gone?: boolean };

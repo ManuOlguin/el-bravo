@@ -65,6 +65,8 @@ export type AwardInfo = {
   format?: "minutes" | "kg";
   /** Premio "de la vergüenza": no suma puntos extra aunque el admin los cargue. */
   shame?: boolean;
+  /** Mide esfuerzo (series o kilos): va de honor salvo que el admin le cargue puntos. */
+  effort?: true;
 };
 
 export const SEASON_AWARD_INFO: Record<SeasonAwardType, AwardInfo> = {
@@ -75,13 +77,13 @@ export const SEASON_AWARD_INFO: Record<SeasonAwardType, AwardInfo> = {
   most_categories: { name: "Todoterreno", description: "Más tipos de actividad distintos", icon: "🧭", unit: "categorías", group: "classic" },
   perfect_attendance: { name: "Asistencia perfecta", description: "Cumplió el objetivo todas las semanas", icon: "🏅", unit: "semanas", group: "classic" },
 
-  legs: { name: "El Piernas", description: "Más series de piernas", icon: "🦵", unit: "series", group: "muscles" },
-  arms: { name: "Brazos de Popeye", description: "Más series de brazos", icon: "💪", unit: "series", group: "muscles" },
-  core: { name: "Six Pack", description: "Más series de abdominales y core", icon: "🍫", unit: "series", group: "muscles" },
-  chest: { name: "Pecho Paloma", description: "Más series de pecho", icon: "🐦", unit: "series", group: "muscles" },
-  back: { name: "El Ropero", description: "Más series de espalda", icon: "🚪", unit: "series", group: "muscles" },
-  shoulders: { name: "Hombros de Atlas", description: "Más series de hombros", icon: "🌍", unit: "series", group: "muscles" },
-  volume: { name: "Mueve Montañas", description: "Más kilos levantados (peso × repeticiones)", icon: "🏔️", unit: "kg", group: "muscles", format: "kg" },
+  legs: { name: "El Piernas", description: "Más series de piernas", icon: "🦵", unit: "series", group: "muscles", effort: true },
+  arms: { name: "Brazos de Popeye", description: "Más series de brazos", icon: "💪", unit: "series", group: "muscles", effort: true },
+  core: { name: "Six Pack", description: "Más series de abdominales y core", icon: "🍫", unit: "series", group: "muscles", effort: true },
+  chest: { name: "Pecho Paloma", description: "Más series de pecho", icon: "🐦", unit: "series", group: "muscles", effort: true },
+  back: { name: "El Ropero", description: "Más series de espalda", icon: "🚪", unit: "series", group: "muscles", effort: true },
+  shoulders: { name: "Hombros de Atlas", description: "Más series de hombros", icon: "🌍", unit: "series", group: "muscles", effort: true },
+  volume: { name: "Mueve Montañas", description: "Más kilos levantados (peso × repeticiones)", icon: "🏔️", unit: "kg", group: "muscles", effort: true, format: "kg" },
 
   early_bird: { name: "El Gallo", description: "Más entrenamientos antes de las 8 de la mañana", icon: "🐓", unit: "entrenamientos", group: "schedule" },
   night_owl: { name: "El Búho", description: "Más entrenamientos desde las 21", icon: "🦉", unit: "entrenamientos", group: "schedule" },
@@ -233,4 +235,9 @@ export function computeAwardWinners(
   const max = Math.max(0, ...values.map((v) => v.value));
   if (max <= 0) return [];
   return values.filter((v) => v.value === max).map((v) => ({ userId: v.userId, value: max }));
+}
+
+/** Uno señalaría en vivo a quien menos entrena; el otro no tiene ganador posible hasta el final. */
+export function hasLiveLeader(type: SeasonAwardType): boolean {
+  return type !== "ghost" && type !== "perfect_attendance";
 }

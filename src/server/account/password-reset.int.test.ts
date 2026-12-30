@@ -23,6 +23,7 @@ import { consumePasswordReset, createPasswordReset, hashResetToken, RESET_TTL_MS
 import { hashPassword, verifyPassword } from "./passwords";
 import { __clearRateLimits } from "./rate-limit";
 import { SESSION_COOKIE } from "@/src/server/auth/session";
+import { RESET_ERRORS } from "./reset-errors";
 
 function form(data: Record<string, string>) {
   const f = new FormData();
@@ -127,17 +128,17 @@ describe("acciones", () => {
     await requestPasswordResetAction(null, form({ email: user.email }));
     const token = tokenFrom(sent[0].text);
 
-    const mismatch = await resetPasswordAction(null, form({ token, newPassword: "nueva1234", confirmPassword: "otra1234" }));
-    expect(mismatch).toMatchObject({ ok: false, fieldErrors: { confirmPassword: ["Las contraseñas no coinciden."] } });
+    const short = await resetPasswordAction(null, form({ token, newPassword: "corta" }));
+    expect(short).toMatchObject({ ok: false, fieldErrors: { newPassword: [expect.any(String)] } });
 
-    const done = await resetPasswordAction(null, form({ token, newPassword: "nueva1234", confirmPassword: "nueva1234" }));
+    const done = await resetPasswordAction(null, form({ token, newPassword: "nueva1234" }));
     expect(done).toMatchObject({ ok: true, data: { next: "/home" } });
     expect(cookieJar.get(SESSION_COOKIE)).toBeTruthy();
     const after = await prisma.user.findUniqueOrThrow({ where: { id: user.id } });
     expect(after.tokenVersion).toBe(user.tokenVersion + 1);
     expect(await verifyPassword("nueva1234", after.passwordHash)).toBe(true);
 
-    const again = await resetPasswordAction(null, form({ token, newPassword: "otra12345", confirmPassword: "otra12345" }));
-    expect(again).toMatchObject({ ok: false, error: expect.stringContaining("ya se usó") });
+    const again = await resetPasswordAction(null, form({ token, newPassword: "otra12345" }));
+    expect(again).toEqual({ ok: false, error: RESET_ERRORS.used });
   });
 });

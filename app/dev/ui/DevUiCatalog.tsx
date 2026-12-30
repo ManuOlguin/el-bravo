@@ -8,6 +8,7 @@ import {
   Chip,
   EmptyState,
   Field,
+  Icon,
   IconButton,
   Input,
   LinkButton,
@@ -16,6 +17,7 @@ import {
   PageHeader,
   Pill,
   ProgressBar,
+  Section,
   Select,
   Sheet,
   Skeleton,
@@ -29,32 +31,16 @@ import {
   toastResult,
   useConfirm,
 } from "@/src/components/ui";
+import { FoundationsSection } from "./sections/foundations";
+import { ListsSection, PickersSection, SheetsSection } from "./sections/primitives";
 import { BadgesSection } from "./sections/badges";
 import { CelebrationSection } from "./sections/celebration";
 import { MediaSection } from "./sections/media";
 import { ExercisesSection } from "./sections/exercises";
 import { SocialSection } from "./sections/social";
-import { WorkoutSection } from "./sections/workout";
-
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section className="space-y-3">
-      <h2 className="text-xs font-bold uppercase tracking-wide text-fg-subtle">{title}</h2>
-      {children}
-    </section>
-  );
-}
 
 function Row({ children }: { children: React.ReactNode }) {
   return <div className="flex flex-wrap items-center gap-2">{children}</div>;
-}
-
-function PlusIcon() {
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-      <path d="M12 5v14M5 12h14" />
-    </svg>
-  );
 }
 
 function ButtonsSection() {
@@ -64,8 +50,8 @@ function ButtonsSection() {
     setTimeout(() => setPending(false), 1500);
   };
   return (
-    <Section title="Botones">
-      {(["primary", "secondary", "ghost", "danger"] as const).map((variant) => (
+    <Section className="space-y-3" title="Botones">
+      {(["primary", "secondary", "danger", "plain"] as const).map((variant) => (
         <Row key={variant}>
           {(["sm", "md", "lg"] as const).map((size) => (
             <Button key={size} variant={variant} size={size}>
@@ -96,12 +82,11 @@ function ButtonsSection() {
         <LinkButton href="/profile" variant="secondary">
           Perfil
         </LinkButton>
-        <IconButton label="Agregar">
-          <PlusIcon />
-        </IconButton>
-        <IconButton label="Agregar (pendiente)" pending>
-          <PlusIcon />
-        </IconButton>
+        <Button icon="plus" variant="secondary">
+          Con ícono
+        </Button>
+        <IconButton label="Agregar" icon="plus" />
+        <IconButton label="Agregar (pendiente)" icon="plus" pending />
         <Spinner size={24} className="text-primary" />
       </Row>
     </Section>
@@ -114,7 +99,7 @@ function FeedbackSection() {
   const [sheetOpen, setSheetOpen] = useState(false);
 
   return (
-    <Section title="Feedback">
+    <Section className="space-y-3" title="Feedback">
       <Row>
         <Button variant="secondary" size="sm" onClick={() => toast.success("Entrenamiento guardado")}>
           toast.success
@@ -195,7 +180,7 @@ function FeedbackSection() {
 function LayoutSection() {
   const [loading, setLoading] = useState(false);
   return (
-    <Section title="Layout">
+    <Section className="space-y-3" title="Layout">
       <Card className="space-y-0 p-0">
         <div className="p-4">
           <PageHeader title="Mis entrenamientos" subtitle="Últimos 30 días" back="/home" actions={<Button size="sm">Nuevo</Button>} />
@@ -216,7 +201,7 @@ function LayoutSection() {
         <p className="text-sm">Card interactiva: tocala para ver el estado presionado.</p>
       </Card>
       <EmptyState
-        icon={<PlusIcon />}
+        icon={<Icon name="plus" />}
         title="Todavía no registraste entrenamientos"
         description="Cargá el primero y empezá a sumar puntos."
         action={<Button size="sm">Registrar</Button>}
@@ -242,7 +227,7 @@ function DataSection() {
   const [chips, setChips] = useState<string[]>(["Fuerza"]);
   const toggle = (c: string) => setChips((cs) => (cs.includes(c) ? cs.filter((x) => x !== c) : [...cs, c]));
   return (
-    <Section title="Datos">
+    <Section className="space-y-3" title="Datos">
       <Row>
         {(["xs", "sm", "md", "lg", "xl"] as const).map((size) => (
           <Avatar key={size} name="Manu" size={size} />
@@ -294,7 +279,7 @@ function FormSection() {
   const [pending, setPending] = useState(false);
   const nameError = name.length > 0 && name.length < 3 ? "Tiene que tener al menos 3 letras" : undefined;
   return (
-    <Section title="Formularios">
+    <Section className="space-y-3" title="Formularios">
       <Card className="space-y-4">
         <Field label="Nombre de la rutina" htmlFor="dev-name" error={nameError} hint="Ej.: Empuje A">
           <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Escribí un nombre" />
@@ -345,24 +330,27 @@ function FormSection() {
 
 export function DevUiCatalog() {
   return (
-    <div className="mx-auto w-full max-w-screen-sm space-y-8 px-4 py-6">
+    <div className="mx-auto w-full max-w-screen-sm space-y-8 py-6">
       <header className="space-y-1">
-        <h1 className="text-2xl font-extrabold">Catálogo UI</h1>
-        <p className="text-sm text-fg-muted">Primitivas de El Bravo v2. Solo visible en desarrollo.</p>
+        <h1 className="font-title text-ui-xl">Catálogo UI</h1>
+        <p className="text-ui-sm text-fg-muted">La identidad Juego y sus primitivas. Solo visible en desarrollo.</p>
       </header>
+      <FoundationsSection />
       <ButtonsSection />
+      <ListsSection />
+      <PickersSection />
+      <SheetsSection />
       <FeedbackSection />
       <LayoutSection />
       <DataSection />
       <FormSection />
       <BadgesSection />
-      <Section title="Festejo post-entreno">
+      <Section className="space-y-3" title="Festejo post-entreno">
         <CelebrationSection />
       </Section>
       <MediaSection />
       <ExercisesSection />
       <SocialSection Section={Section} />
-      <WorkoutSection />
     </div>
   );
 }

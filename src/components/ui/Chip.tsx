@@ -1,7 +1,8 @@
 "use client";
 import { cn } from "./cn";
+import { Icon } from "./Icon";
 
-/** Chip seleccionable (filtros, opciones). Es un botón con `aria-pressed`. */
+/** Chip seleccionable (filtros, opciones). La elegida cambia de fondo, de peso y suma un tilde. */
 export function Chip({
   selected = false,
   onClick,
@@ -24,26 +25,23 @@ export function Chip({
       onClick={onClick}
       disabled={disabled}
       className={cn(
-        "inline-flex shrink-0 items-center gap-1.5 rounded-full border font-semibold whitespace-nowrap select-none",
-        "transition-[transform,background-color,border-color] duration-100 active:scale-95",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-bg",
-        "disabled:pointer-events-none disabled:opacity-50",
-        size === "sm" ? "h-8 px-3 text-xs" : "h-9 px-4 text-sm",
-        selected
-          ? "border-primary bg-primary/15 text-primary"
-          : "border-border bg-surface-2 text-fg-muted hover:bg-surface-3 hover:text-fg",
+        "inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-2xl whitespace-nowrap select-none",
+        "transition-colors duration-100 disabled:pointer-events-none disabled:opacity-60",
+        size === "sm" ? "px-3 text-ui-xs" : "px-4 text-ui-sm",
+        selected ? "bg-fg font-bold text-bg" : "bg-fg/12 font-semibold text-fg active:bg-fg/20",
         className
       )}
     >
+      {selected ? <Icon name="check" size={16} /> : null}
       {children}
     </button>
   );
 }
 
 const pillTones = {
-  default: "bg-surface-3 text-fg-muted",
+  default: "bg-scrim/30 text-fg",
   primary: "bg-primary/15 text-primary",
-  danger: "bg-danger/15 text-danger",
+  danger: "bg-danger/15 text-danger-text",
   gold: "bg-gold/15 text-gold",
 } as const;
 
@@ -60,7 +58,7 @@ export function Pill({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap",
+        "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-ui-xs font-semibold whitespace-nowrap",
         pillTones[tone],
         className
       )}
@@ -70,5 +68,5 @@ export function Pill({
   );
 }
 
-/** Alias de `Pill` (en 00-roadmap §5.9 figura como `Badge`). No confundir con las insignias. */
+/** Alias de `Pill`. No confundir con las insignias. */
 export const Badge = Pill;

@@ -3,6 +3,7 @@
 export type {
   ScoringEffect,
   StandingRow,
+  StandingState,
   SeasonRules,
   ScoringActivity,
   ScoreLine,
@@ -14,4 +15,4 @@ export type {
 export { computeSeasonScores, dayPoints, rankTotals, SCORE_REASON } from "./compute";
 export { SEASON_AWARD_TYPES, SEASON_AWARD_INFO, computeAwardWinners, isSeasonAwardType, type SeasonAwardType } from "./awards";
 export { recomputeSeason, recomputeSeasonsForChange, finalizeSeason, publishSeasonResults, reopenSeason } from "./recompute";
-export { getSeasonStandings, getActivityPoints } from "./queries";
+export { getSeasonStandings, getInactiveStandings, getActivityPoints } from "./queries";

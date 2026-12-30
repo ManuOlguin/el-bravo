@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { computeSeasonScores } from "./compute";
-import { computeAwardWinners, SEASON_AWARD_TYPES, SEASON_AWARD_INFO, seasonGoalWeeks, type SeasonAwardType } from "./awards";
+import { computeAwardWinners, hasLiveLeader, SEASON_AWARD_TYPES, SEASON_AWARD_INFO, seasonGoalWeeks, type SeasonAwardType } from "./awards";
 import { rules, act, week, AFTER } from "./test-helpers";
 import type { ScoringActivity } from "./types";
 
@@ -147,5 +147,13 @@ describe("premios divertidos", () => {
   it("solo cuentan las actividades dentro de la temporada", () => {
     const before = act("a", "2026-11-01", "07:00"), inside = act("b", "2026-11-02", "07:00");
     expect(run("early_bird", ["a", "b"], [before, inside])).toEqual([{ userId: "b", value: 1 }]);
+  });
+
+  it("los siete premios de esfuerzo están marcados, y son solo esos", () => {
+    expect(SEASON_AWARD_TYPES.filter((t) => SEASON_AWARD_INFO[t].effort).sort()).toEqual(["arms", "back", "chest", "core", "legs", "shoulders", "volume"]);
+  });
+
+  it("El Fantasma y Asistencia perfecta no tienen líder en vivo", () => {
+    expect(SEASON_AWARD_TYPES.filter((t) => !hasLiveLeader(t)).sort()).toEqual(["ghost", "perfect_attendance"]);
   });
 });

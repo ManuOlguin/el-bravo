@@ -13,6 +13,9 @@ export type ScoringEffect = {
   rankAfter: number;
 };
 
+/** `left` = se fue (foto de sus puntos). `disqualified` = sin puntos. Los dos van al final y sin puesto. */
+export type StandingState = "active" | "left" | "disqualified";
+
 export type StandingRow = {
   userId: string;
   name: string | null;
@@ -25,6 +28,9 @@ export type StandingRow = {
   currentStreak: number;
   bestStreak: number;
   minutes: number;
+  state: StandingState;
+  /** Cuenta eliminada: su fila dice "Cuenta eliminada" y no lleva link. */
+  deletedAt?: Date | null;
 };
 
 // --- Motor puro (D1) ---

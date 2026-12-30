@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Button } from "@/src/components/ui";
 import { InviteFriendsSheet } from "./InviteFriendsSheet";
 
-/** Botón + sheet para invitar amigos a un grupo (lo cablea W2-2 en la página del grupo). */
+/** Botón y hoja para invitar amigos a un grupo. */
 export function InviteFriendsButton({ groupId, memberIds, label = "Invitar amigos" }: { groupId: string; memberIds: string[]; label?: string }) {
   const [open, setOpen] = useState(false);
   return (

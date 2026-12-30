@@ -1,29 +1,28 @@
 "use client";
 import { Fragment, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
-import { Button, Chip, EmptyState, Sheet, Skeleton } from "@/src/components/ui";
+import { Button, Card, Chip, EmptyState, Icon, SearchInput, Skeleton } from "@/src/components/ui";
+import { plural } from "@/src/lib/plural";
 import { CreateExerciseSheet } from "./CreateExerciseSheet";
+import { EquipmentSheet } from "./EquipmentSheet";
 import { ExerciseRow } from "./ExerciseRow";
+import { addLabel } from "./picker-text";
+import { PickerLayer } from "./PickerLayer";
 import { recent } from "./recent";
 import { normalize, searchExercises } from "./search";
+import { EQUIPMENT_LABEL, GROUP_KEYS, GROUP_LABEL, type CatalogEntry, type Equipment, type ExerciseSummary } from "./types";
 import { useExerciseCatalog } from "./useExerciseCatalog";
-import { GROUP_KEYS, GROUP_LABEL, type CatalogEntry, type Equipment, type ExerciseSummary } from "./types";
-
-const EQUIPMENT_FILTERS: { id: Equipment; label: string }[] = [
-  { id: "barbell", label: "Barra" },
-  { id: "dumbbell", label: "Mancuernas" },
-  { id: "machine", label: "Máquina" },
-  { id: "cable", label: "Polea" },
-  { id: "bodyweight", label: "Peso corporal" },
-  { id: "cardio", label: "Cardio" },
-];
 
 export type ExercisePickerProps = {
   open: boolean;
   onClose(): void;
-  /** Se llama al confirmar (tocar una fila sin `multiple`, o "Agregar (N)"); después el picker llama a `onClose()`. */
+  /** Se llama al confirmar (tocar una fila sin `multiple`, o "Agregar N ejercicios"); después el selector llama a `onClose()`. */
   onConfirm(exercises: ExerciseSummary[]): void;
   multiple?: boolean;
   title?: string;
+  /** Ids que ya están en la lista: la fila lo dice y se pueden sumar otra vez. */
+  inUse?: string[];
+  /** "En lugar de X", al cambiar un ejercicio. */
+  detail?: string;
 };
 
 const toSummary = (e: CatalogEntry): ExerciseSummary => ({
@@ -37,53 +36,49 @@ const toSummary = (e: CatalogEntry): ExerciseSummary => ({
   mediaUrl: e.mediaUrl,
 });
 
-/** Selector de ejercicios tipo Strong: búsqueda tolerante, filtros por grupo y equipamiento, recientes y crear. */
-export function ExercisePicker({ open, onClose, onConfirm, multiple = false, title }: ExercisePickerProps) {
+const letterOf = (e: CatalogEntry) => normalize(e.name).charAt(0).toUpperCase() || "#";
+
+/** Selector de ejercicios a pantalla entera: búsqueda tolerante, filtros por músculo y equipo, usados hace poco y crear. */
+export function ExercisePicker({ open, onClose, title, multiple = false, detail, ...rest }: ExercisePickerProps) {
   return (
-    <Sheet open={open} onClose={onClose} title={title ?? (multiple ? "Agregar ejercicios" : "Elegí un ejercicio")} className="sm:max-w-xl">
-      {open && <PickerBody onClose={onClose} onConfirm={onConfirm} multiple={multiple} />}
-    </Sheet>
+    <PickerLayer open={open} onClose={onClose} title={title ?? (multiple ? "Agregar ejercicios" : "Elegí un ejercicio")} detail={detail}>
+      <PickerBody onClose={onClose} multiple={multiple} {...rest} />
+    </PickerLayer>
   );
 }
 
-function FilterRow({ children, label }: { children: React.ReactNode; label: string }) {
-  return (
-    <div role="group" aria-label={label} className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4">
-      {children}
-    </div>
-  );
-}
-
-function SectionTitle({ children }: { children: React.ReactNode }) {
-  return <h3 className="px-2 pb-1 pt-3 text-xs font-bold uppercase tracking-wide text-fg-subtle">{children}</h3>;
-}
-
-function PickerBody({ onClose, onConfirm, multiple }: Required<Pick<ExercisePickerProps, "onClose" | "onConfirm" | "multiple">>) {
+function PickerBody({ onClose, onConfirm, multiple, inUse }: Omit<ExercisePickerProps, "open" | "title" | "detail">) {
   const { catalog, loading, error, refresh } = useExerciseCatalog();
   const [query, setQuery] = useState("");
   const [groupKey, setGroupKey] = useState<string | undefined>();
   const [equipment, setEquipment] = useState<Equipment | undefined>();
   const [selected, setSelected] = useState<CatalogEntry[]>([]);
-  const [createOpen, setCreateOpen] = useState(false);
+  const [sheet, setSheet] = useState<"equipment" | "create" | null>(null);
   const [recentIds] = useState(() => recent.get());
-  const inputRef = useRef<HTMLInputElement>(null);
   const deferredQuery = useDeferredValue(query);
 
-  // El <dialog> enfoca su primer control al abrirse (después de este efecto): enfocar la búsqueda un frame después.
-  useEffect(() => {
-    const id = requestAnimationFrame(() => inputRef.current?.focus());
-    return () => cancelAnimationFrame(id);
-  }, []);
-
-  const filters = { groupKey, equipment };
   const results = useMemo(() => searchExercises(catalog, deferredQuery, { groupKey, equipment }), [catalog, deferredQuery, groupKey, equipment]);
   const browsing = normalize(deferredQuery) === "";
-  const showRecent = browsing && !groupKey && !equipment;
-  const recentEntries = useMemo(() => {
-    if (!showRecent) return [];
-    const byId = new Map(catalog.map((e) => [e.id, e]));
-    return recentIds.map((id) => byId.get(id)).filter((e): e is CatalogEntry => !!e);
-  }, [catalog, recentIds, showRecent]);
+  const filtering = !browsing || !!groupKey || !!equipment;
+  const byId = useMemo(() => new Map(catalog.map((e) => [e.id, e])), [catalog]);
+  const recentEntries = filtering ? [] : recentIds.map((id) => byId.get(id)).filter((e): e is CatalogEntry => !!e);
+
+  // El que sale de "Crear ejercicio" se muestra arriba de todo: en la lista quedaría en su letra, lejos de la vista.
+  const [fromCreate, setFromCreate] = useState<{ id: string; existed: boolean } | null>(null);
+  const created = filtering || !fromCreate ? undefined : byId.get(fromCreate.id);
+  const listRef = useRef<HTMLDivElement>(null);
+  const createdRef = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    if (!fromCreate || sheet) return;
+    listRef.current?.scrollTo({ top: 0 });
+    createdRef.current?.querySelector("button")?.focus({ preventScroll: true });
+  }, [fromCreate, sheet]);
+
+  const clearFilters = () => {
+    setQuery("");
+    setGroupKey(undefined);
+    setEquipment(undefined);
+  };
 
   const confirm = (list: CatalogEntry[]) => {
     if (list.length === 0) return;
@@ -97,174 +92,138 @@ function PickerBody({ onClose, onConfirm, multiple }: Required<Pick<ExercisePick
     setSelected((s) => (s.some((x) => x.id === e.id) ? s.filter((x) => x.id !== e.id) : [...s, e]));
   };
 
-  const isSelected = (id: string) => selected.some((s) => s.id === id);
   const trimmed = query.trim();
-
-  const renderRows = (list: CatalogEntry[], withLetters: boolean) =>
-    list.map((e, i) => {
-      const letterOf = (x: CatalogEntry) => normalize(x.name).charAt(0).toUpperCase() || "#";
-      const l = letterOf(e);
-      const showHeader = withLetters && (i === 0 || letterOf(list[i - 1]) !== l);
-      return (
-        <Fragment key={e.id}>
-          {showHeader && (
-            <li role="presentation">
-              <SectionTitle>{l}</SectionTitle>
-            </li>
-          )}
-          <ExerciseRow exercise={e} selected={isSelected(e.id)} onSelect={select} />
-        </Fragment>
-      );
-    });
+  const row = (e: CatalogEntry) => (
+    <ExerciseRow
+      key={e.id}
+      exercise={e}
+      selected={selected.some((s) => s.id === e.id)}
+      note={inUse?.includes(e.id) ? (multiple ? "Ya está, sumar otra vez" : "Ya está en la lista") : undefined}
+      onSelect={select}
+    />
+  );
+  const rowsClass = "mt-2.5 grid grid-cols-1 gap-2";
+  const createButton = (
+    <Button variant="secondary" fullWidth icon="plus" onClick={() => setSheet("create")}>
+      Crear ejercicio
+    </Button>
+  );
 
   return (
-    <div className="flex min-h-[calc(90dvh-7rem)] flex-col">
-      <div className="sticky -top-4 z-10 -mx-4 -mt-4 space-y-2 border-b border-border bg-surface-1 px-4 pb-3 pt-4">
-        <div className="relative">
-          <svg
-            className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-fg-subtle"
-            width="18"
-            height="18"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            aria-hidden="true"
-          >
-            <circle cx="11" cy="11" r="7" />
-            <path d="M20 20l-3.5-3.5" />
-          </svg>
-          <input
-            ref={inputRef}
-            type="search"
-            inputMode="search"
-            enterKeyHint="search"
-            autoComplete="off"
-            aria-label="Buscar ejercicio"
-            placeholder="Buscar (también en inglés)"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            className="h-11 w-full rounded-xl border border-border bg-surface-2 pl-10 pr-10 text-base text-fg placeholder:text-fg-subtle focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 [&::-webkit-search-cancel-button]:hidden"
-          />
-          {query && (
-            <button
-              type="button"
-              aria-label="Limpiar búsqueda"
-              onClick={() => {
-                setQuery("");
-                inputRef.current?.focus();
-              }}
-              className="absolute right-1 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-lg text-fg-muted hover:text-fg active:scale-95"
-            >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-                <path d="M6 6l12 12M18 6L6 18" />
-              </svg>
-            </button>
+    <>
+      <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4">
+        <div className="grid grid-cols-1 gap-3">
+          <SearchInput label="Buscar ejercicio" placeholder="Buscar por nombre" value={query} onChange={setQuery} />
+          <div role="group" aria-label="Músculo" className="flex flex-wrap gap-2">
+            {GROUP_KEYS.map((g) => (
+              <Chip key={g} selected={groupKey === g} onClick={() => setGroupKey(groupKey === g ? undefined : g)}>
+                {GROUP_LABEL[g]}
+              </Chip>
+            ))}
+            <Chip selected={!!equipment} onClick={() => setSheet("equipment")}>
+              {equipment ? EQUIPMENT_LABEL[equipment] : "Equipo"}
+              <Icon name="chevron-down" size={16} />
+            </Chip>
+          </div>
+
+          {loading ? (
+            <Card tone="green" className="px-2.5">
+              <div className="grid grid-cols-1 gap-2" aria-busy="true">
+                {Array.from({ length: 7 }, (_, i) => (
+                  <Skeleton key={i} className="h-15 rounded-2xl" />
+                ))}
+              </div>
+              <span className="sr-only">Cargando ejercicios</span>
+            </Card>
+          ) : error ? (
+            <EmptyState
+              tone="green"
+              pose="search"
+              as="h2"
+              title="No pudimos cargar los ejercicios"
+              description="Revisá tu conexión."
+              action={
+                <Button variant="secondary" fullWidth onClick={refresh}>
+                  Reintentar
+                </Button>
+              }
+            />
+          ) : results.length === 0 ? (
+            <EmptyState
+              tone="green"
+              pose="search"
+              as="h2"
+              title={trimmed ? `No encontramos «${trimmed}»` : "Nada con ese filtro"}
+              description="Probá con otra palabra o crealo vos."
+              action={
+                <>
+                  {createButton}
+                  {groupKey || equipment ? (
+                    <Button variant="plain" fullWidth onClick={clearFilters}>
+                      Ver todos
+                    </Button>
+                  ) : null}
+                </>
+              }
+            />
+          ) : (
+            <>
+              {created ? (
+                <Card as="section" tone="green" title={fromCreate?.existed ? "Ya existía" : "Recién creado"} className="px-2.5">
+                  <ul ref={createdRef} className={rowsClass}>
+                    {row(created)}
+                  </ul>
+                </Card>
+              ) : null}
+              {recentEntries.length > 0 ? (
+                <Card as="section" tone="green" title="Usados hace poco" className="px-2.5">
+                  <ul className={rowsClass}>{recentEntries.map(row)}</ul>
+                </Card>
+              ) : null}
+              <Card as="section" tone="green" title={filtering ? plural(results.length, "ejercicio", "ejercicios") : "Todos"} className="px-2.5">
+                <ul className={rowsClass}>
+                  {/* Sin buscar, separados por letra. Los de "hace poco" también están acá, en su letra. */}
+                  {results.map((e, i) => (
+                    <Fragment key={e.id}>
+                      {browsing && (i === 0 || letterOf(results[i - 1]) !== letterOf(e)) ? (
+                        <li role="presentation" className="px-1.5 pt-1.5 font-title text-ui-md">
+                          {letterOf(e)}
+                        </li>
+                      ) : null}
+                      {row(e)}
+                    </Fragment>
+                  ))}
+                </ul>
+              </Card>
+              {createButton}
+            </>
           )}
         </div>
-        <FilterRow label="Grupo muscular">
-          <Chip size="sm" selected={!groupKey} onClick={() => setGroupKey(undefined)}>
-            Todos
-          </Chip>
-          {GROUP_KEYS.map((g) => (
-            <Chip key={g} size="sm" selected={groupKey === g} onClick={() => setGroupKey(groupKey === g ? undefined : g)}>
-              {GROUP_LABEL[g]}
-            </Chip>
-          ))}
-        </FilterRow>
-        <FilterRow label="Equipamiento">
-          <Chip size="sm" selected={!equipment} onClick={() => setEquipment(undefined)}>
-            Todos
-          </Chip>
-          {EQUIPMENT_FILTERS.map((f) => (
-            <Chip key={f.id} size="sm" selected={equipment === f.id} onClick={() => setEquipment(equipment === f.id ? undefined : f.id)}>
-              {f.label}
-            </Chip>
-          ))}
-        </FilterRow>
+        <p className="sr-only" aria-live="polite">
+          {loading || error ? "" : plural(results.length, "ejercicio", "ejercicios")}
+        </p>
       </div>
 
-      <div className="flex-1 py-2">
-        {loading ? (
-          <div className="space-y-3 pt-2" aria-busy="true">
-            {Array.from({ length: 8 }, (_, i) => (
-              <div key={i} className="flex items-center gap-3 px-2">
-                <Skeleton className="h-11 w-11 rounded-xl" />
-                <div className="flex-1 space-y-1.5">
-                  <Skeleton className="h-3.5 w-2/3" />
-                  <Skeleton className="h-3 w-1/3" />
-                </div>
-              </div>
-            ))}
-            <span className="sr-only">Cargando ejercicios…</span>
-          </div>
-        ) : error ? (
-          <EmptyState
-            title="No pudimos cargar los ejercicios"
-            description={error}
-            action={
-              <Button size="sm" variant="secondary" onClick={refresh}>
-                Reintentar
-              </Button>
-            }
-          />
-        ) : results.length === 0 ? (
-          <EmptyState
-            className="mt-4"
-            title={trimmed ? `No encontramos «${trimmed}»` : "No hay ejercicios con esos filtros"}
-            description={trimmed ? "Probá con otra palabra o crealo vos." : undefined}
-            action={
-              <Button size="sm" onClick={() => setCreateOpen(true)}>
-                {trimmed ? `+ Crear «${trimmed}»` : "+ Crear ejercicio"}
-              </Button>
-            }
-          />
-        ) : (
-          <>
-            {recentEntries.length > 0 && (
-              <section aria-label="Recientes">
-                <SectionTitle>Recientes</SectionTitle>
-                <ul className="space-y-0.5">{renderRows(recentEntries, false)}</ul>
-                <SectionTitle>Todos</SectionTitle>
-              </section>
-            )}
-            <ul className="space-y-0.5" aria-label={browsing ? "Todos los ejercicios" : "Resultados"}>
-              {renderRows(results, browsing)}
-            </ul>
-            <div className="pt-3 text-center">
-              <Button variant="ghost" size="sm" onClick={() => setCreateOpen(true)}>
-                {trimmed ? `+ Crear «${trimmed}»` : "+ Crear ejercicio"}
-              </Button>
-            </div>
-          </>
-        )}
-      </div>
-
-      {multiple && (
-        <div className="sticky -bottom-4 z-10 -mx-4 -mb-4 border-t border-border bg-surface-1 px-4 pb-4 pt-3">
-          <Button fullWidth size="lg" disabled={selected.length === 0} onClick={() => confirm(selected)}>
-            Agregar ({selected.length})
+      {selected.length > 0 ? (
+        <div className="shrink-0 rounded-t-sheet bg-surface-1 px-4 pt-3 pb-safe">
+          <Button size="lg" fullWidth className="mb-2" onClick={() => confirm(selected)}>
+            {addLabel(selected.length)}
           </Button>
         </div>
-      )}
+      ) : null}
 
+      <EquipmentSheet open={sheet === "equipment"} onClose={() => setSheet(null)} value={equipment} onChange={setEquipment} />
       <CreateExerciseSheet
-        open={createOpen}
-        onClose={() => setCreateOpen(false)}
+        open={sheet === "create"}
+        onClose={() => setSheet(null)}
         initialName={trimmed}
-        onCreated={(ex) => {
-          setQuery("");
-          setGroupKey(undefined);
-          setEquipment(undefined);
-          if (multiple) setSelected((s) => (s.some((x) => x.id === ex.id) ? s : [...s, ex]));
-          else confirm([ex]);
+        onCreated={(ex, existed) => {
+          clearFilters();
+          if (!multiple) return confirm([ex]);
+          setSelected((s) => (s.some((x) => x.id === ex.id) ? s : [...s, ex]));
+          setFromCreate({ id: ex.id, existed });
         }}
       />
-      {/* filtros activos para lectores de pantalla */}
-      <p className="sr-only" aria-live="polite">
-        {loading ? "" : `${results.length} ejercicios${filters.groupKey || filters.equipment ? " con filtros" : ""}`}
-      </p>
-    </div>
+    </>
   );
 }

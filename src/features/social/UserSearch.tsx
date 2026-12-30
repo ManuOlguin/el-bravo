@@ -1,73 +1,63 @@
 "use client";
 
-import Link from "next/link";
-import { useEffect, useState, useTransition } from "react";
-import { Avatar, Input, Pill, Spinner } from "@/src/components/ui";
+import { useEffect, useState } from "react";
+import { EmptyState, InlineNotice, SearchInput, Spinner } from "@/src/components/ui";
 import { searchUsersAction } from "@/src/server/actions/social";
+import { UserList } from "./UserList";
 
 type Result = { id: string; name: string | null; photoUrl: string | null; isFollowing: boolean };
+type Answer = { query: string; users: Result[] } | { query: string; error: string };
 
-/** Buscar personas por nombre (prefijo, sin acentos). Cada resultado lleva a `/u/[id]`. */
-export function UserSearch({ autoFocus }: { autoFocus?: boolean }) {
-  const [query, setQuery] = useState("");
-  const [results, setResults] = useState<Result[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
+/** Buscar personas por nombre (prefijo, sin acentos). `children` es lo que se ve mientras no se busca nada. */
+export function UserSearch({ autoFocus, children }: { autoFocus?: boolean; children?: React.ReactNode }) {
+  const [text, setText] = useState("");
+  const [answer, setAnswer] = useState<Answer | null>(null);
+  const query = text.trim();
+  const searching = query.length >= 2;
 
   useEffect(() => {
-    const q = query.trim();
-    if (q.length < 2) return;
-    const t = setTimeout(() => {
-      startTransition(async () => {
-        const r = await searchUsersAction(q);
-        if (r.ok) {
-          setResults(r.data);
-          setError(null);
-        } else setError(r.error);
-      });
+    if (query.length < 2) return;
+    let current = true; // una respuesta vieja no pisa a la nueva
+    const t = setTimeout(async () => {
+      try {
+        const r = await searchUsersAction(query);
+        if (current) setAnswer(r.ok ? { query, users: r.data } : { query, error: r.error });
+      } catch {
+        if (current) setAnswer({ query, error: "No pudimos conectarnos. Probá de nuevo." });
+      }
     }, 250);
-    return () => clearTimeout(t);
+    return () => {
+      current = false;
+      clearTimeout(t);
+    };
   }, [query]);
 
-  const short = query.trim().length < 2;
+  // Mientras llega lo nuevo se ve lo anterior, para que la lista no parpadee en cada letra.
+  const pending = searching && answer?.query !== query;
 
   return (
-    <div className="space-y-3">
-      <div className="relative">
-        <Input
-          type="search"
-          aria-label="Buscar personas"
-          placeholder="Buscá por nombre"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          autoFocus={autoFocus}
-          autoComplete="off"
-        />
-        {pending && (
-          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-fg-muted">
-            <Spinner />
-          </span>
-        )}
-      </div>
-      {error && <p className="text-sm text-danger">{error}</p>}
-      {!short && results && results.length === 0 && !pending && (
-        <p className="text-sm text-fg-muted">No encontramos a nadie con ese nombre.</p>
-      )}
-      {!short && results && results.length > 0 && (
-        <ul className="divide-y divide-border overflow-hidden rounded-card border border-border bg-surface-1">
-          {results.map((u) => (
-            <li key={u.id}>
-              <Link
-                href={`/u/${u.id}`}
-                className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-surface-2 active:bg-surface-2"
-              >
-                <Avatar name={u.name} src={u.photoUrl} size="md" />
-                <span className="min-w-0 flex-1 truncate font-semibold">{u.name ?? "Usuario"}</span>
-                {u.isFollowing && <Pill tone="primary">Siguiendo</Pill>}
-              </Link>
-            </li>
-          ))}
-        </ul>
+    <div className="grid grid-cols-1 gap-3">
+      <SearchInput label="Buscar personas" placeholder="Buscar por nombre" value={text} onChange={setText} autoFocus={autoFocus} />
+      {!searching ? (
+        children
+      ) : !answer ? (
+        <p role="status" className="grid min-h-14 place-items-center text-fg-muted">
+          <Spinner />
+          <span className="sr-only">Buscando…</span>
+        </p>
+      ) : "error" in answer ? (
+        <InlineNotice kind="danger">{answer.error}</InlineNotice>
+      ) : answer.users.length ? (
+        <section aria-labelledby="results-title" aria-busy={pending}>
+          <h2 id="results-title" className="flex min-h-10 items-center px-1 font-title text-ui-md text-pink">
+            Resultados
+          </h2>
+          <UserList users={answer.users.map(({ isFollowing, ...u }) => ({ ...u, relation: { isFollowing, followsMe: false } }))} emptyTitle="" />
+        </section>
+      ) : (
+        <div role="status">
+          <EmptyState tone="pink" pose="search" title="No encontramos a nadie con ese nombre." description="Probá con otro nombre o con el apellido." />
+        </div>
       )}
     </div>
   );

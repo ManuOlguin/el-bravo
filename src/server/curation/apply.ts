@@ -207,7 +207,7 @@ export async function promoteGroup(input: PromoteGroupInput): Promise<ApplyResul
 
     const officials = await loadOfficials(tx);
     const clash = officials.find((o) => o.keys.has(key));
-    if (clash) throw new CurationError(`Ya existe «${clash.name}» en el catálogo con ese nombre (o como sinónimo). Usá «Es sinónimo de».`);
+    if (clash) throw new CurationError(`Ya existe «${clash.name}» en el catálogo con ese nombre (o como sinónimo). Usá «Unir como sinónimo».`);
 
     const muscleRows = await tx.muscle.findMany({ where: { slug: { in: d.muscles.map((m) => m.muscleSlug) } }, select: { id: true, slug: true } });
     if (muscleRows.length !== d.muscles.length) throw new CurationError("Hay músculos que no existen. Recargá la página.");

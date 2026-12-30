@@ -52,6 +52,25 @@ describe("newDraft", () => {
     expect(newDraft("live", { ...NOW, nowMs: 1000 }).startedAtMs).toBe(1000);
     expect(newDraft("log", { ...NOW, nowMs: 1000 }).startedAtMs).toBeNull();
   });
+
+  it("el nombre de \"Otra\" va y vuelve; un borrador guardado antes de que existiera también se manda", () => {
+    const saved = {
+      id: "a1", clientRequestId: "edit-a1", activityCategoryId: "other", customCategoryName: "Pádel", localDate: "2026-10-30", localTime: "07:15",
+      durationMinutes: 50, notes: null, routineId: null, exercises: [],
+    };
+    const d = draftFromActivity(saved, new Map());
+    expect(d.customCategoryName).toBe("Pádel");
+    expect(toActivityInput({ ...d, customCategoryName: "  Pádel mixto " }).customCategoryName).toBe("Pádel mixto");
+    const old: Partial<WorkoutDraft> = { ...d };
+    delete old.customCategoryName;
+    expect(toActivityInput(old as WorkoutDraft).customCategoryName).toBeNull();
+  });
+
+  it("con \"Otra\", sin nombre no se manda", () => {
+    const d = { ...newDraft("log", { localDate: "2026-10-30", localTime: "07:15" }), activityCategoryId: "other", durationMinutes: 30 };
+    expect(() => toActivityInput({ ...d, customCategoryName: "  " }, { needsName: true })).toThrow("Escribí qué hiciste.");
+    expect(toActivityInput({ ...d, customCategoryName: "Pádel" }, { needsName: true }).customCategoryName).toBe("Pádel");
+  });
 });
 
 describe("addExercises", () => {
@@ -247,8 +266,8 @@ describe("toActivityInput", () => {
     } catch (e) {
       expect(e).toBeInstanceOf(WorkoutDraftError);
       const fe = (e as WorkoutDraftError).fieldErrors;
-      expect(fe.activityCategoryId?.[0]).toBe("Elegí qué hiciste");
-      expect(fe.durationMinutes?.[0]).toBe("Indicá cuánto duró");
+      expect(fe.activityCategoryId?.[0]).toBe("Elegí qué hiciste.");
+      expect(fe.durationMinutes?.[0]).toBe("Falta la duración.");
     }
   });
 
@@ -440,3 +459,20 @@ describe("enlaces con la rutina y notas", () => {
     expect(e.sets.every((s) => s.routineSetId === null)).toBe(true);
   });
 });
+
+
+describe("la nota para los amigos en el borrador", () => {
+  const start = { localDate: "2026-12-29", localTime: "18:00" };
+  it("un borrador nuevo la trae vacía", () => expect(newDraft("log", start).publicNote).toBe(""));
+  it("al registrar se manda: con texto, el texto; vacía, null", () => {
+    const d = { ...newDraft("log", start), activityCategoryId: "c1", durationMinutes: 40 };
+    expect(toActivityInput({ ...d, publicNote: "  Hoy sí " }).publicNote).toBe("Hoy sí");
+    expect(toActivityInput(d).publicNote).toBeNull();
+  });
+  it("en vivo no se manda: se escribe después, en el resumen", () => {
+    const d = { ...newDraft("live", { ...start, nowMs: 1 }), activityCategoryId: "c1", durationMinutes: 40 };
+    expect(toActivityInput(d).publicNote).toBeUndefined();
+    expect(toActivityInput(d).notes).toBeUndefined();
+  });
+});
+

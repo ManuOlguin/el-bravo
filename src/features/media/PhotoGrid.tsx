@@ -1,13 +1,12 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { Button, IconButton, Modal, cn, toast, useConfirm } from "@/src/components/ui";
-import { ChevronIcon } from "./icons";
+import { Button, ConfirmDanger, Icon, Modal, cn, toast } from "@/src/components/ui";
 
 export type GridPhoto = { id?: string; url: string; thumbUrl?: string | null };
 
 /**
- * Fotos de una actividad en grilla (usa la miniatura si existe). Al tocar una se abre un visor
- * con swipe y botones ‹ ›. Si se pasa `onDelete`, el visor ofrece borrar (con confirmación).
+ * Fotos de una actividad en grilla (las que van de a dos usan la miniatura si existe). Al tocar una se abre un visor
+ * (`PhotoViewer`). Si se pasa `onDelete`, el visor ofrece borrar (con confirmación).
  */
 export function PhotoGrid({
   photos,
@@ -15,12 +14,15 @@ export function PhotoGrid({
   className,
 }: {
   photos: GridPhoto[];
-  onDelete?(id: string): void | Promise<void>;
+  /** `false` si no se pudo: el visor se queda en la foto. */
+  onDelete?(id: string): Promise<boolean>;
   className?: string;
 }) {
   const [open, setOpen] = useState<number | null>(null);
   if (photos.length === 0) return null;
   const n = photos.length;
+  /** Ocupa todo el ancho: ahí la miniatura (400 px) se ve pixelada. */
+  const wide = (i: number) => n === 1 || (n === 3 && i === 0);
 
   return (
     <>
@@ -38,7 +40,7 @@ export function PhotoGrid({
             )}
           >
             {/* eslint-disable-next-line @next/next/no-img-element -- fotos del bucket (R2), sin optimizador */}
-            <img src={p.thumbUrl || p.url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
+            <img src={(wide(i) ? null : p.thumbUrl) || p.url} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
           </button>
         ))}
       </div>
@@ -55,7 +57,8 @@ export function PhotoGrid({
   );
 }
 
-function PhotoViewer({
+/** La foto en grande, con anterior y siguiente (también deslizando y con las flechas). Con `onDelete` ofrece borrarla. */
+export function PhotoViewer({
   photos,
   index,
   onIndex,
@@ -66,9 +69,9 @@ function PhotoViewer({
   index: number;
   onIndex(i: number): void;
   onClose(): void;
-  onDelete?(id: string): void | Promise<void>;
+  onDelete?(id: string): Promise<boolean>;
 }) {
-  const confirm = useConfirm();
+  const [asking, setAsking] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const touchX = useRef<number | null>(null);
   const n = photos.length;
@@ -87,11 +90,11 @@ function PhotoViewer({
 
   const remove = async () => {
     if (!onDelete || !photo.id) return;
-    const okToDelete = await confirm({ title: "¿Borrar esta foto?", confirmLabel: "Borrar", danger: true });
-    if (!okToDelete) return;
     setDeleting(true);
     try {
-      await onDelete(photo.id);
+      const deleted = await onDelete(photo.id);
+      setAsking(false);
+      if (!deleted) return;
       if (n <= 1) onClose();
       else if (index === n - 1) onIndex(index - 1);
     } catch {
@@ -102,9 +105,9 @@ function PhotoViewer({
   };
 
   return (
-    <Modal open onClose={onClose} title={n > 1 ? `Foto ${index + 1} de ${n}` : "Foto"} className="max-w-screen-md">
+    <Modal open onClose={onClose} title={`Foto ${index + 1} de ${n}`} variant="sheet" className="sm:max-w-screen-md">
       <div
-        className="relative -m-4 flex items-center justify-center bg-bg"
+        className="overflow-hidden rounded-[18px] bg-well"
         onTouchStart={(e) => (touchX.current = e.touches[0]?.clientX ?? null)}
         onTouchEnd={(e) => {
           const start = touchX.current;
@@ -116,25 +119,30 @@ function PhotoViewer({
         }}
       >
         {/* eslint-disable-next-line @next/next/no-img-element -- fotos del bucket (R2), sin optimizador */}
-        <img src={photo.url} alt={`Foto ${index + 1} de ${n}`} className="max-h-[calc(90dvh-9.5rem)] w-full select-none object-contain" draggable={false} />
-        {n > 1 && (
-          <>
-            <IconButton label="Foto anterior" onClick={() => go(-1)} className="absolute left-2 top-1/2 -translate-y-1/2 bg-bg/70 text-fg">
-              <ChevronIcon dir="left" />
-            </IconButton>
-            <IconButton label="Foto siguiente" onClick={() => go(1)} className="absolute right-2 top-1/2 -translate-y-1/2 bg-bg/70 text-fg">
-              <ChevronIcon dir="right" />
-            </IconButton>
-          </>
-        )}
+        <img src={photo.url} alt={`Foto ${index + 1} de ${n}`} className="max-h-[60dvh] w-full object-contain select-none" draggable={false} />
       </div>
-      {onDelete && photo.id && (
-        <div className="mt-8 flex justify-end">
-          <Button variant="danger" size="sm" pending={deleting} onClick={remove}>
-            Borrar foto
+      {n > 1 && (
+        <div className="mt-3 flex flex-wrap gap-2.5 *:min-w-[min(100%,8.5rem)] *:flex-1">
+          <Button variant="secondary" icon="chevron-left" onClick={() => go(-1)}>
+            Anterior
+          </Button>
+          <Button variant="secondary" onClick={() => go(1)}>
+            Siguiente
+            <Icon name="chevron-right" size={18} />
           </Button>
         </div>
       )}
+      <div className="mt-2.5 flex flex-wrap gap-2.5 *:min-w-[min(100%,8.5rem)] *:flex-1">
+        <Button variant="plain" onClick={onClose}>
+          Cerrar
+        </Button>
+        {onDelete && photo.id && (
+          <Button variant="plain" className="text-danger" onClick={() => setAsking(true)}>
+            Borrar foto
+          </Button>
+        )}
+      </div>
+      <ConfirmDanger open={asking} title="¿Borrar esta foto?" confirmLabel="Borrar foto" safeLabel="No borrar" pending={deleting} onConfirm={() => void remove()} onClose={() => setAsking(false)} />
     </Modal>
   );
 }

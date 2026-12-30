@@ -16,8 +16,12 @@ const errors = (input: unknown) => {
 
 describe("seasonInputSchema", () => {
   it("acepta el mínimo y completa los defaults", () => {
-    const r = seasonInputSchema.parse(base);
-    expect(r).toMatchObject({ minDailyMinutes: 20, resultsReveal: "auto", awards: [] });
+    const r = seasonInputSchema.parse({ ...base, resultsReveal: "auto" });
+    expect(r).toMatchObject({ minDailyMinutes: 20, awards: [] });
+    expect(r).not.toHaveProperty("resultsReveal");
+    expect(r.pointsVisibility).toBeUndefined();
+    expect(r.showAwards).toBeUndefined();
+    expect(errors({ ...base, pointsVisibility: "secreto" })).toEqual(["pointsVisibility: Elegí quién ve los puntos"]);
     expect(r.rules).toBeUndefined();
   });
 

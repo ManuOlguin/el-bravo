@@ -1,4 +1,5 @@
 /** Contratos públicos de insignias (roadmap §5.6). */
+import type { BadgeUnit } from "./units";
 
 export type BadgeChange = {
   code: string;
@@ -9,6 +10,10 @@ export type BadgeChange = {
   progressBefore: number;
   progressAfter: number;
   nextThreshold: number | null;
+  /** Cuántos niveles tiene la insignia: "nivel 2 de 5". */
+  maxLevel: number;
+  /** Qué se cuenta: "Faltan 95 min". */
+  unit?: BadgeUnit | null;
 };
 
 export type UserBadgeView = {
@@ -21,6 +26,8 @@ export type UserBadgeView = {
   progress: number;
   nextThreshold: number | null;
   achievedAt: Date | null;
-  /** Umbral de cada nivel, ordenado (extensión aditiva de W1-2 para la hoja de detalle). */
-  levels?: { level: number; threshold: number }[];
+  /** Qué se cuenta. `null` si la métrica no se conoce. */
+  unit?: BadgeUnit | null;
+  /** Umbral de cada nivel, ordenado. `achievedAt` solo viene con `withDates`, en los niveles ganados. */
+  levels?: { level: number; threshold: number; achievedAt?: Date | null }[];
 };

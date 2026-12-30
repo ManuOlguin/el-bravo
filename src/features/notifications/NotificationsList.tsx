@@ -1,24 +1,33 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Button, EmptyState, toast } from "@/src/components/ui";
+import { Button, EmptyState, Section, toast } from "@/src/components/ui";
 import { listNotificationsAction, markAllReadAction } from "@/src/server/actions/notifications";
+import { followingAmongAction } from "@/src/server/actions/social";
 import type { NotificationView } from "@/src/server/notifications/queries";
 import { groupByDay } from "./format";
 import { NotificationItem, emitNotificationsChanged } from "./NotificationItem";
 
-/** Lista paginada de `/notifications`, agrupada por día, con "Marcar todas como leídas" y "Cargar más". */
+const PAGE = 20;
+const newFollowers = (items: NotificationView[]) => items.flatMap((i) => (i.type === "new_follower" && i.actor ? [i.actor.id] : []));
+
+/** Lista paginada de `/notifications`, agrupada por día. */
 export function NotificationsList({
   initialItems,
   initialCursor,
+  initialFollowing,
   tz,
 }: {
   initialItems: NotificationView[];
   initialCursor: string | null;
+  /** De quienes te empezaron a seguir en esta página, a cuáles seguís. */
+  initialFollowing: string[];
   tz: string;
 }) {
   const [items, setItems] = useState(initialItems);
   const [cursor, setCursor] = useState(initialCursor);
+  // Solo quienes se pudieron consultar llevan botón: mejor sin botón que con uno que miente.
+  const [follows, setFollows] = useState(() => new Map(newFollowers(initialItems).map((id) => [id, initialFollowing.includes(id)])));
   const [now] = useState(() => new Date());
   const [loading, startLoading] = useTransition();
   const [marking, startMarking] = useTransition();
@@ -26,68 +35,84 @@ export function NotificationsList({
 
   function loadMore() {
     startLoading(async () => {
-      const r = await listNotificationsAction(cursor);
-      if (!r.ok) {
-        toast.error(r.error);
-        return;
+      try {
+        const r = await listNotificationsAction(cursor);
+        if (!r.ok) {
+          toast.error(r.error);
+          return;
+        }
+        const ids = newFollowers(r.data.items).filter((id) => !follows.has(id));
+        const f = ids.length ? await followingAmongAction(ids) : null;
+        if (f?.ok) setFollows((prev) => new Map([...prev, ...ids.map((id) => [id, f.data.includes(id)] as const)]));
+        setItems((prev) => {
+          const seen = new Set(prev.map((i) => i.id));
+          return [...prev, ...r.data.items.filter((i) => !seen.has(i.id))];
+        });
+        setCursor(r.data.nextCursor);
+      } catch {
+        toast.error("No pudimos conectarnos. Probá de nuevo.");
       }
-      setItems((prev) => {
-        const seen = new Set(prev.map((i) => i.id));
-        return [...prev, ...r.data.items.filter((i) => !seen.has(i.id))];
-      });
-      setCursor(r.data.nextCursor);
     });
   }
 
   function markAll() {
     startMarking(async () => {
-      const r = await markAllReadAction();
-      if (!r.ok) {
-        toast.error(r.error);
-        return;
+      try {
+        const r = await markAllReadAction();
+        if (!r.ok) {
+          toast.error(r.error);
+          return;
+        }
+        setItems((prev) => prev.map((i) => ({ ...i, read: true })));
+        emitNotificationsChanged();
+      } catch {
+        toast.error("No pudimos conectarnos. Probá de nuevo.");
       }
-      toast.success(r.message ?? "Listo");
-      setItems((prev) => prev.map((i) => ({ ...i, read: true })));
-      emitNotificationsChanged();
     });
   }
 
-  if (items.length === 0) {
-    return (
-      <EmptyState
-        icon={<span className="text-xl">🔔</span>}
-        title="No tenés notificaciones"
-        description="Cuando tus amigos entrenen, reaccionen o te pasen en el ranking, te avisamos acá."
-      />
-    );
-  }
+  if (items.length === 0)
+    return <EmptyState pose="wave" title="Nada nuevo por ahora" description="Cuando alguien reaccione a lo tuyo, te siga o te pase, lo ves acá." />;
 
   return (
-    <div className="space-y-4">
-      <Button variant="secondary" size="sm" pending={marking} disabled={!unread} onClick={markAll}>
-        Marcar todas como leídas
-      </Button>
-      {groupByDay(items, now, tz).map((g) => (
-        <section key={g.day} aria-label={g.label} className="space-y-1">
-          <h2 className="px-1 text-xs font-bold uppercase tracking-wide text-fg-subtle">{g.label}</h2>
-          <ul className="space-y-1">
-            {g.items.map((item) => (
-              <NotificationItem
-                key={item.id}
-                item={item}
-                tz={tz}
-                now={now}
-                onRead={(id) => setItems((prev) => prev.map((i) => (i.id === id ? { ...i, read: true } : i)))}
-              />
-            ))}
+    <div className="grid grid-cols-1 gap-3">
+      {groupByDay(items, now, tz).map((g, n) => (
+        <Section
+          key={g.day}
+          title={g.label}
+          className="[&>div:first-child]:flex-wrap"
+          action={
+            n === 0 && unread ? (
+              <Button variant="plain" size="sm" className="px-1" pending={marking} onClick={markAll}>
+                Marcar todas como leídas
+              </Button>
+            ) : null
+          }
+        >
+          <ul className="grid grid-cols-1 gap-2">
+            {g.items.map((item) => {
+              const isFollowing = item.actor ? follows.get(item.actor.id) : undefined;
+              return (
+                <NotificationItem
+                  key={item.id}
+                  item={item}
+                  tz={tz}
+                  now={now}
+                  onRead={(id) => setItems((prev) => prev.map((i) => (i.id === id ? { ...i, read: true } : i)))}
+                  follow={isFollowing === undefined ? undefined : { isFollowing }}
+                />
+              );
+            })}
           </ul>
-        </section>
+        </Section>
       ))}
-      {cursor && (
-        <Button variant="ghost" fullWidth pending={loading} onClick={loadMore}>
-          Cargar más
+      {cursor ? (
+        <Button variant="secondary" fullWidth pending={loading} onClick={loadMore}>
+          Ver más
         </Button>
-      )}
+      ) : items.length > PAGE ? (
+        <p className="text-center text-ui-xs text-fg-muted">No hay más notificaciones.</p>
+      ) : null}
     </div>
   );
 }

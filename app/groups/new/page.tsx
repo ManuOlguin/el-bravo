@@ -1,23 +1,18 @@
 import type { Metadata } from "next";
-import { Card, PageHeader } from "@/src/components/ui";
+import { PageHeader } from "@/src/components/ui";
 import { DEFAULT_TZ } from "@/src/lib/time";
 import { requirePageUser } from "@/src/server/auth/dal";
-import { otherTimezones } from "@/src/features/account/timezones";
-import { GroupForm } from "@/src/features/group/GroupForm";
+import { GroupCreateForm } from "@/src/features/group/GroupCreateForm";
 
 export const metadata: Metadata = { title: "Crear grupo" };
 
+/** El camino normal es la hoja de Grupos; esta ruta queda para los links que ya existen. */
 export default async function NewGroupPage() {
   const user = await requirePageUser();
   return (
     <div className="mx-auto max-w-screen-sm">
-      <PageHeader title="Crear grupo" subtitle="Después invitás a tus amigos y armás la primera temporada." back="/groups" />
-      <Card>
-        <GroupForm
-          initial={{ name: "", description: null, timezone: user.timezone || DEFAULT_TZ, photoUrl: null }}
-          otherTimezones={otherTimezones()}
-        />
-      </Card>
+      <PageHeader title="Crear grupo" parent="/groups" />
+      <GroupCreateForm timezone={user.timezone || DEFAULT_TZ} />
     </div>
   );
 }

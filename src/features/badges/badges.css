@@ -1,0 +1,9 @@
+/* Insignias: un escudo (el festón redondo es solo de los puestos). El verde lo pone la portada (`cover-*`); la constancia es naranja. */
+.badge-shield { position: relative; display: grid; place-items: center; flex-shrink: 0; --badge-edge: var(--cover-from); --badge-face: var(--cover-mid); color: var(--color-fg); background: none; }
+.badge-shield[data-streak] { --badge-edge: color-mix(in srgb, var(--color-orange-strong) 70%, var(--color-scrim)); --badge-face: var(--color-orange); color: var(--color-on-orange); }
+.badge-shield[data-missing] { --badge-edge: var(--color-fg-muted); --badge-face: var(--color-well); color: var(--color-fg-muted); }
+.badge-shield-edge { fill: var(--badge-edge); stroke: var(--badge-edge); stroke-width: 8; stroke-linejoin: round; }
+.badge-shield-face { fill: var(--badge-face); stroke: var(--badge-face); stroke-width: 4; stroke-linejoin: round; }
+.badge-pips { display: flex; gap: 3px; }
+.badge-pips > i { width: 9px; height: 7px; border-radius: 4px; box-shadow: inset 0 0 0 1.5px var(--color-fg-muted); }
+.badge-pips > i[data-done] { background: var(--color-fg); box-shadow: none; }

@@ -76,6 +76,8 @@ describe("acciones de notificaciones", () => {
     expect(rows.find((r) => r.type === "new_follower")).toMatchObject({ inApp: true, email: true, push: true });
     expect(rows.find((r) => r.type === "rank_overtaken")).toMatchObject({ inApp: true, email: false, push: true });
     expect(rows.some((r) => (r.type as string) === "weekly_digest")).toBe(false);
+    expect(rows).toHaveLength(18);
+    expect(rows.find((r) => r.type === "rival_close")).toMatchObject({ inApp: true, email: false, push: true });
 
     expect(await updatePreferenceAction({ type: "new_follower", channel: "push", value: false })).toEqual({
       ok: true,

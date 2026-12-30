@@ -2,10 +2,12 @@
  * Estadísticas personales (W2-4). Funciones puras: sin I/O y sin depender de la zona del proceso.
  * Todo cálculo de semanas y días pasa por `src/lib/time` con la zona del usuario.
  *
- * "Semana cumplida" = semana (lunes a domingo, zona del usuario) con ≥ `weeklyGoal` entrenamientos,
- * igual que la insignia "Imparable" (`src/server/badges/metrics.ts`), así ambos números coinciden.
+ * "Semana cumplida" = semana (lunes a domingo, zona del usuario) que llega al objetivo que valía entonces.
+ * Qué se cuenta lo decide `week.ts`, el mismo que usa la insignia "Imparable": así ambos números coinciden.
  */
 import { addDays, addWeeks, localDateOf, localTimeOf, weekKeyOf, weekKeyOfLocalDate, type LocalDate, type WeekKey } from "@/src/lib/time";
+import { goalForWeek, type GoalHistory } from "./goal";
+import { bestStreak, countByWeek, metWeeks, streakEndingAt, weekCountsDays } from "./week";
 
 export type StatsActivity = {
   id: string;
@@ -37,18 +39,24 @@ export type Daypart = "late" | "morning" | "afternoon" | "night";
 export const DAYPARTS: readonly Daypart[] = ["morning", "afternoon", "night", "late"];
 
 export type UserStats = {
-  thisWeek: { weekKey: WeekKey; workouts: number; goal: number; days: { date: LocalDate; count: number }[] };
+  thisWeek: {
+    weekKey: WeekKey;
+    /** Entrenamientos, aunque haya dos el mismo día. */
+    workouts: number;
+    /** Lo que cuenta para el objetivo. Es el único número que se muestra como "cuántos llevás". */
+    done: number;
+    goal: number;
+    /** `done` son días distintos (desde el corte) o entrenamientos (antes). */
+    countsDays: boolean;
+    days: { date: LocalDate; count: number }[];
+  };
   /** Semanas consecutivas cumpliendo el objetivo, terminando en la actual (si ya cumple) o en la anterior. */
   currentStreakWeeks: number;
-  /** Semanas consecutivas con ≥ 1 entrenamiento (las "semanas activas" de la home de v1). */
+  /** Semanas seguidas con ≥ 1 entrenamiento, sin la del registro si no se cumplió. Solo para la frase de quien viene entrenando con la racha en cero (R1). */
   activeWeeksStreak: number;
   bestStreakWeeks: number;
   /** Total de semanas con el objetivo cumplido. */
   perfectWeeks: number;
-  /** Total de semanas con ≥ 1 entrenamiento. */
-  activeWeeks: number;
-  /** Mejor racha histórica de semanas con ≥ 1 entrenamiento. */
-  bestActiveStreakWeeks: number;
   /** Semanas que cubre el rango elegido: de `start` (lunes) a la actual. */
   range: { start: WeekKey; weeks: number };
   totals: { workouts: number; minutes: number; volumeKg: number; sets: number };
@@ -64,8 +72,11 @@ export type UserStats = {
   /**
    * Objetivo vs. hecho por semana, del rango (sin las semanas anteriores al primer entrenamiento).
    * `done` tope en `goal`; lo que sobra va a `extra`. La semana en curso tiene `current: true`.
+   * `days`: días distintos con entrenamiento, para dibujarlos. No decide nada: antes del corte `done + extra`
+   * cuenta entrenamientos, y una semana puede estar cumplida con menos días que el objetivo.
+   * `skipped`: la semana del registro, si terminó sin cumplirse. No es cumplida ni fallida: no entra en ninguna cuenta.
    */
-  goalProgress: { weekKey: WeekKey; goal: number; done: number; extra: number; current: boolean }[];
+  goalProgress: { weekKey: WeekKey; goal: number; done: number; extra: number; days: number; current: boolean; skipped?: true }[];
   /** Del rango, lunes..domingo. */
   byWeekdayInRange: { workouts: number; minutes: number }[];
   /** Del rango, en el orden de `DAYPARTS`. */
@@ -76,30 +87,18 @@ export type UserStats = {
   personalRecords: PersonalRecord[];
 };
 
-export type StatsContext = { tz: string; weeklyGoal: number; now: Date; range?: StatsRange };
+export type StatsContext = {
+  tz: string;
+  goals: GoalHistory;
+  countsDaysFrom: string | null;
+  now: Date;
+  range?: StatsRange;
+  /** La semana en que se registró: solo cuenta si la cumplió, porque pudo empezarla tarde. */
+  signupWeek?: WeekKey;
+};
 
 const AVERAGE_WEEKS = 12;
 const round1 = (n: number) => Math.round(n * 10) / 10;
-
-/** Racha de semanas consecutivas que cumplen `min`, terminando en la actual. La semana en curso no la corta. */
-function streakEndingAt(perWeek: Map<WeekKey, number>, current: WeekKey, min: number): number {
-  let streak = (perWeek.get(current) ?? 0) >= min ? 1 : 0;
-  for (let w = addWeeks(current, -1); (perWeek.get(w) ?? 0) >= min; w = addWeeks(w, -1)) streak++;
-  return streak;
-}
-
-function bestStreak(perWeek: Map<WeekKey, number>, min: number): number {
-  const met = [...perWeek.entries()].filter(([, n]) => n >= min).map(([w]) => w).sort();
-  let best = 0;
-  let run = 0;
-  let prev: WeekKey | null = null;
-  for (const w of met) {
-    run = prev !== null && addWeeks(prev, 1) === w ? run + 1 : 1;
-    best = Math.max(best, run);
-    prev = w;
-  }
-  return best;
-}
 
 /** Cantidad de semanas (incluida la actual) que muestra cada rango. */
 function rangeWeeks(range: StatsRange, current: WeekKey, firstWeek: WeekKey | null): number {
@@ -115,7 +114,6 @@ export function computeUserStats(
   ctx: StatsContext
 ): Omit<UserStats, "personalRecords" | "muscleMinutes"> {
   const { tz, now } = ctx;
-  const goal = Math.max(1, ctx.weeklyGoal);
   const range = ctx.range ?? "12w";
   const current = weekKeyOf(now, tz);
 
@@ -146,7 +144,10 @@ export function computeUserStats(
   }
   totals.volumeKg = round1(totals.volumeKg);
 
-  const counts = new Map([...perWeek].map(([k, v]) => [k, v.workouts]));
+  const counts = countByWeek(enriched.map(({ a }) => localDateOf(a.startedAt, tz)), ctx.countsDaysFrom);
+  const met = metWeeks(counts, ctx.goals);
+  const { signupWeek } = ctx;
+  const skipped = signupWeek && signupWeek < current && !met.has(signupWeek) ? signupWeek : null;
 
   // Serie semanal del rango elegido.
   const nWeeks = rangeWeeks(range, current, firstWeek);
@@ -180,10 +181,16 @@ export function computeUserStats(
 
   const goalProgress: UserStats["goalProgress"] = [];
   if (firstWeek) {
+    const daysPerWeek = new Map<WeekKey, number>();
+    for (const date of perDay.keys()) {
+      const week = weekKeyOfLocalDate(date);
+      daysPerWeek.set(week, (daysPerWeek.get(week) ?? 0) + 1);
+    }
     // Sin penalizar las semanas anteriores al primer entrenamiento.
     for (let w = firstWeek > rangeStart ? firstWeek : rangeStart; w <= current; w = addWeeks(w, 1)) {
       const n = counts.get(w) ?? 0;
-      goalProgress.push({ weekKey: w, goal, done: Math.min(n, goal), extra: Math.max(0, n - goal), current: w === current });
+      const goal = goalForWeek(ctx.goals, w);
+      goalProgress.push({ weekKey: w, goal, done: Math.min(n, goal), extra: Math.max(0, n - goal), days: daysPerWeek.get(w) ?? 0, current: w === current, ...(w === skipped ? { skipped: true as const } : {}) });
     }
   }
 
@@ -204,19 +211,19 @@ export function computeUserStats(
   return {
     thisWeek: {
       weekKey: current,
-      workouts: counts.get(current) ?? 0,
-      goal,
+      workouts: perWeek.get(current)?.workouts ?? 0,
+      done: counts.get(current) ?? 0,
+      goal: goalForWeek(ctx.goals, current),
+      countsDays: weekCountsDays(current, ctx.countsDaysFrom),
       days: Array.from({ length: 7 }, (_, i) => {
         const date = addDays(current, i);
         return { date, count: perDay.get(date) ?? 0 };
       }),
     },
-    currentStreakWeeks: streakEndingAt(counts, current, goal),
-    activeWeeksStreak: streakEndingAt(counts, current, 1),
-    bestStreakWeeks: bestStreak(counts, goal),
-    perfectWeeks: [...counts.values()].filter((n) => n >= goal).length,
-    activeWeeks: [...counts.values()].filter((n) => n >= 1).length,
-    bestActiveStreakWeeks: bestStreak(counts, 1),
+    currentStreakWeeks: streakEndingAt(met, current),
+    activeWeeksStreak: streakEndingAt(new Set(perWeek.keys()), current, skipped),
+    bestStreakWeeks: bestStreak(met),
+    perfectWeeks: met.size,
     range: { start: rangeStart, weeks: nWeeks },
     totals,
     averages: {
@@ -253,6 +260,7 @@ export type StatsSet = {
 
 /**
  * Mejor marca por ejercicio: el mayor peso (y las reps de esa serie); sin peso, las mayores reps.
+ * Vale cualquier tipo de serie, también el calentamiento.
  * A igual marca gana la primera vez que se logró. Top 10: primero los de peso (desc), después reps.
  */
 export function computePersonalRecords(sets: StatsSet[], tz: string, limit = 10): PersonalRecord[] {

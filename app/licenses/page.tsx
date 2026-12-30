@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { Card, PageHeader } from "@/src/components/ui";
+import { PageHeader } from "@/src/components/ui";
+import { LicenseList } from "@/src/features/licenses/LicenseList";
 
 export const metadata: Metadata = { title: "Licencias" };
 
@@ -34,28 +35,10 @@ const MIT = [
 /** Pública: las licencias tienen que acompañar los modelos 3D que se descargan. */
 export default function LicensesPage() {
   return (
-    <div className="mx-auto max-w-screen-sm">
-      <PageHeader title="Licencias" subtitle="Proyectos de código abierto que usa El Bravo" back="/settings" />
-      <div className="space-y-4">
-        {PROJECTS.map((p) => (
-          <Card as="section" key={p.name} className="space-y-3">
-            <div>
-              <h2 className="font-bold">{p.name}</h2>
-              <p className="text-sm text-fg-muted">{p.use}</p>
-              <a href={p.url} target="_blank" rel="noopener noreferrer" className="text-sm font-semibold break-all text-primary hover:underline">
-                {p.url.replace("https://", "")}
-              </a>
-            </div>
-            <div lang="en" className="space-y-2 text-xs text-fg-subtle">
-              <p>MIT License</p>
-              <p>{p.copyright}</p>
-              {MIT.map((t) => (
-                <p key={t}>{t}</p>
-              ))}
-            </div>
-          </Card>
-        ))}
-      </div>
-    </div>
+    <>
+      <PageHeader title="Licencias" parent="/settings" />
+      <p className="mb-3 px-1 text-ui-sm text-fg-muted">Proyectos de código abierto que usa El Bravo.</p>
+      <LicenseList projects={PROJECTS} mit={MIT} />
+    </>
   );
 }

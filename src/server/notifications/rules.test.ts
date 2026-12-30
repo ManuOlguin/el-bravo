@@ -22,10 +22,11 @@ function group(o: Partial<GroupContext> = {}): GroupContext {
     isNewDay: true,
     actorWorkoutsThisWeek: 1,
     othersWithWorkoutThisWeek: 0,
-    weeklyGoal: 3,
+    goalWeek: { weekKey: "2026-11-02", goal: 3, before: 0, done: 1 },
     ...o,
   };
 }
+const goalWeek = (before: number, done: number, goal = 3) => ({ weekKey: "2026-11-02", goal, before, done });
 
 function effect(o: Partial<ScoringEffect> = {}): ScoringEffect {
   return {
@@ -69,6 +70,7 @@ function badge(o: Partial<BadgeChange> = {}): BadgeChange {
     progressBefore: 9,
     progressAfter: 10,
     nextThreshold: 25,
+    maxLevel: 4,
     ...o,
   };
 }
@@ -134,19 +136,19 @@ describe("planActivityNotifications", () => {
   });
 
   describe("weekly_goal_met", () => {
-    it("cuando los días llegan exactamente al objetivo con un día nuevo", () => {
-      const ps = byType(planActivityNotifications(ctx({ groups: [group({ actorWorkoutsThisWeek: 3, othersWithWorkoutThisWeek: 2 })] }), ACT), "weekly_goal_met");
+    it("cuando este entrenamiento es el que llega al objetivo", () => {
+      const ps = byType(planActivityNotifications(ctx({ groups: [group({ goalWeek: goalWeek(2, 3), othersWithWorkoutThisWeek: 2 })] }), ACT), "weekly_goal_met");
       expect(ps).toHaveLength(1);
       expect(ps[0].recipientIds).toEqual(["lucio", "leo"]);
       expect(ps[0].dedupe("leo")).toBe("goal:g1:2026-11-02:manu:leo");
     });
-    it("no notifica antes ni después del objetivo, ni si es el mismo día", () => {
-      for (const g of [group({ actorWorkoutsThisWeek: 2 }), group({ actorWorkoutsThisWeek: 4 }), group({ actorWorkoutsThisWeek: 3, isNewDay: false })]) {
+    it("no notifica antes ni después del objetivo, ni si no sumó a la semana", () => {
+      for (const g of [goalWeek(1, 2), goalWeek(3, 4), goalWeek(3, 3)].map((w) => group({ goalWeek: w }))) {
         expect(types(planActivityNotifications(ctx({ groups: [g] }), ACT))).not.toContain("weekly_goal_met");
       }
     });
     it("objetivo de 1 día: el primer día también cumple", () => {
-      expect(types(planActivityNotifications(ctx({ groups: [group({ weeklyGoal: 1 })] }), ACT)).sort()).toEqual([
+      expect(types(planActivityNotifications(ctx({ groups: [group({ goalWeek: goalWeek(0, 1, 1) })] }), ACT)).sort()).toEqual([
         "first_workout_of_week",
         "weekly_goal_met",
       ]);
@@ -242,7 +244,7 @@ describe("planActivityNotifications", () => {
   });
 
   it("nunca incluye al actor como destinatario de reglas de grupo", () => {
-    const c = ctx({ groups: [group({ weeklyGoal: 1 })], seasons: [season({ actorStreak: 3 })], effects: { scoring: [effect()], badges: [] } });
+    const c = ctx({ groups: [group({ goalWeek: goalWeek(0, 1, 1) })], seasons: [season({ actorStreak: 3 })], effects: { scoring: [effect()], badges: [] } });
     for (const p of planActivityNotifications(c, ACT)) expect(p.recipientIds).not.toContain("manu");
   });
 });
@@ -342,10 +344,84 @@ describe("renderNotification", () => {
     });
     expect(renderNotification("reaction_received", { ...base, emoji: "🔥" }, "lucio").icon).toBe("🔥");
   });
+
+  it("reaction_received: cualquier emoji del catálogo, por clave o literal; lo que no es del catálogo no se dibuja", () => {
+    expect(renderNotification("reaction_received", { ...base, emoji: "1f410" }, "lucio").icon).toBe("🐐");
+    expect(renderNotification("reaction_received", { ...base, emoji: "🐐" }, "lucio")).toMatchObject({ icon: "🐐", title: "Manu reaccionó 🐐 a tu entrenamiento" });
+    expect(renderNotification("reaction_received", { ...base, emoji: "<b>hola</b>" }, "lucio").icon).toBe("💪");
+  });
   it("sin nombre de actor usa 'Alguien'", () => {
     expect(renderNotification("new_follower", { actorId: "x", actorName: null }, "manu").title).toBe("Alguien empezó a seguirte");
   });
   it("devuelve los nombres a resaltar", () => {
     expect(renderNotification("first_workout_of_week", base, "lucio").emphasis).toEqual(["Manu", "Los Bravos"]);
+  });
+  it("season_rules_changed: reglas, fechas y zona horaria", () => {
+    expect(renderNotification("season_rules_changed", { ...base, reason: "rules" }, "ana")).toMatchObject({
+      title: "Manu cambió las reglas de Temporada Verano",
+      body: "Los puntos se recalcularon.",
+      href: "/group/g1/season/s1",
+    });
+    expect(renderNotification("season_rules_changed", { ...base, reason: "dates" }, "ana").title).toBe("Manu cambió las fechas de Temporada Verano");
+    expect(renderNotification("season_rules_changed", { ...base, reason: "timezone" }, "ana")).toMatchObject({
+      title: "Manu cambió la zona horaria de Los Bravos",
+      href: "/group/g1",
+    });
+  });
+  it("season_rules_changed: puntos anulados a una persona", () => {
+    expect(renderNotification("season_rules_changed", { ...base, kind: "member_disqualified", userId: "x", name: "Leo" }, "ana")).toMatchObject({
+      title: "Manu anuló los puntos de Leo en Temporada Verano",
+      href: "/group/g1/season/s1",
+    });
+  });
+
+  it("season_rules_changed: puntos devueltos, dentro y fuera del grupo", () => {
+    const data = { ...base, kind: "member_restored", userId: "ana", name: "Ana", outside: false };
+    expect(renderNotification("season_rules_changed", data, "ana")).toMatchObject({
+      title: "Manu te devolvió los puntos en Temporada Verano",
+      href: "/group/g1/season/s1",
+    });
+    expect(renderNotification("season_rules_changed", { ...data, outside: true }, "ana").href).toBe("/groups"); // ya no puede abrir la temporada
+  });
+  it("season_rules_changed: la reabrieron", () => {
+    expect(renderNotification("season_rules_changed", { ...base, kind: "reopened" }, "ana")).toMatchObject({
+      title: "Manu reabrió Temporada Verano",
+      body: "Los puntos se recalcularon y falta entregar los premios de nuevo.",
+      href: "/group/g1/season/s1",
+    });
+  });
+  it("season_closed_early", () => {
+    expect(renderNotification("season_closed_early", base, "ana")).toMatchObject({
+      title: "Manu adelantó el final de Temporada Verano",
+      href: "/group/g1/season/s1",
+    });
+  });
+  it("group_owner_changed: para el nuevo dueño y para los demás", () => {
+    const data = { ...base, newOwnerId: "ana", newOwnerName: "Ana" };
+    expect(renderNotification("group_owner_changed", data, "ana")).toMatchObject({ title: "Los Bravos ahora es tuyo", href: "/group/g1" });
+    expect(renderNotification("group_owner_changed", data, "leo").title).toBe("Los Bravos ahora es de Ana");
+  });
+  it("season_results_pending: antes de publicarse sola y recordatorio", () => {
+    const auto = renderNotification("season_results_pending", { ...base, kind: "auto_publish", publishesOn: "2027-01-10" }, "ana");
+    expect(auto.title).toBe("Los resultados de Temporada Verano se publican solos");
+    expect(auto.body).toMatch(/^El .*10.*ene.*, si no los entregás antes\.$/);
+    for (const data of [{ kind: "reminder" }, { kind: "auto_publish", publishesOn: "pronto" }]) {
+      expect(renderNotification("season_results_pending", { ...base, ...data }, "ana").title).toBe("Falta entregar los resultados de Temporada Verano");
+    }
+  });
+  it("week_last_day y season_days_left", () => {
+    expect(renderNotification("week_last_day", {}, "ana")).toMatchObject({ title: "Hoy es el último día para cumplir tu semana", href: "/home" });
+    expect(renderNotification("season_days_left", { ...base, days: 7 }, "ana")).toMatchObject({ title: "Quedan 7 días de Temporada Verano", href: "/group/g1" });
+    expect(renderNotification("season_days_left", { ...base, days: 1 }, "ana").title).toBe("Queda 1 día de Temporada Verano");
+    expect(renderNotification("season_days_left", { ...base, days: 0 }, "ana").title).toBe("Hoy es el último día de Temporada Verano");
+  });
+  it("rival_close: a N puntos o empatados", () => {
+    expect(renderNotification("rival_close", { ...base, points: 6 }, "ana")).toMatchObject({
+      title: "Manu quedó a 6 puntos tuyos",
+      body: "Temporada Verano",
+      href: "/group/g1/season/s1",
+    });
+    expect(renderNotification("rival_close", { ...base, points: 1 }, "ana").title).toBe("Manu quedó a 1 punto tuyo");
+    expect(renderNotification("rival_close", { ...base, points: 0 }, "ana").title).toBe("Manu te empató en Temporada Verano");
   });
 });

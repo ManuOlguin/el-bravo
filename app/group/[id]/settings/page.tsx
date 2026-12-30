@@ -4,9 +4,9 @@ import { PageHeader } from "@/src/components/ui";
 import { AuthError, requirePageUser } from "@/src/server/auth/dal";
 import { getGroupForMember } from "@/src/server/groups/queries";
 import { otherTimezones } from "@/src/features/account/timezones";
-import { GroupSettings } from "@/src/features/group/GroupSettings";
+import { GroupEditForm } from "@/src/features/group/GroupEditForm";
 
-export const metadata: Metadata = { title: "Configuración del grupo" };
+export const metadata: Metadata = { title: "Editar el grupo" };
 
 export default async function GroupSettingsPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requirePageUser();
@@ -22,12 +22,12 @@ export default async function GroupSettingsPage({ params }: { params: Promise<{ 
 
   return (
     <div className="mx-auto max-w-screen-sm">
-      <PageHeader title="Configuración" subtitle={group.name} back={`/group/${group.id}`} />
-      <GroupSettings
-        groupId={group.id}
-        initial={{ name: group.name, description: group.description, timezone: group.timezone, photoUrl: group.photoUrl }}
+      <PageHeader title="Editar el grupo" parent={`/group/${group.id}`} />
+      <GroupEditForm
+        group={group}
+        viewerId={user.id}
+        initial={{ name: group.name, description: group.description, timezone: group.timezone, photoUrl: group.photoUrl, membersCanInvite: group.membersCanInvite }}
         otherTimezones={otherTimezones()}
-        memberCount={group.members.length}
       />
     </div>
   );

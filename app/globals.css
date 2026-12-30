@@ -1,31 +1,102 @@
 @import "tailwindcss";
 
-@theme {
-  --color-bg: #0a0a0a;
-  --color-surface-1: #171717;
-  --color-surface-2: #212121;
-  --color-surface-3: #2c2c2c;
-  --color-border: #2a2a2a;
-  --color-fg: #ffffff;
-  --color-fg-muted: #a3a3a3;
-  --color-fg-subtle: #6e6e6e;
-  --color-primary: #8ac617;
-  --color-primary-strong: #3d6b0b;
-  --color-on-primary: #0b1500;
-  --color-danger: #ef4444;
-  --color-success: #22c55e;
-  --color-warning: #f59e0b;
-  --color-gold: #facc15;
-  --color-silver: #d4d4d4;
-  --color-bronze: #d97706;
+/*
+ * Identidad "Juego". Solo oscuro. Los hex viven acá y en ningún otro lado (`npm run lint:colors`).
+ * `static`: las variables existen aunque ninguna clase las use, porque los dibujos SVG las leen con var().
+ */
+@theme static {
+  /* Grises: se separan por luminosidad, nunca por una línea. `well` es donde se escribe. */
+  --color-well: #161817;
+  --color-bg: #1f2221;
+  --color-surface-1: #2c302e;
+  --color-surface-2: #393e3c;
+  --color-surface-3: #4a504d;
+  --color-border: #4a504d;
+  --color-outline: #99a29c;
+  --color-scrim: #000000;
+  --color-fg: #f5f7f1;
+  --color-fg-muted: #c4cbc6;
+  /* Igual a `fg-muted`: el gris más tenue de antes no llegaba al contraste mínimo. */
+  --color-fg-subtle: #c4cbc6;
 
+  /* Lima: la acción principal y lo tuyo. Nunca es fondo de módulo. */
+  --color-primary: #b8f135;
+  --color-primary-high: #cdfb5c;
+  --color-primary-strong: #9fdc22;
+  --color-primary-edge: #587f12;
+  --color-on-primary: #13210a;
+  --color-forest: #1d6b3d;
+
+  /* Un color por tipo de contenido. `deep` y `deeper` son el degradé del módulo. */
+  --color-green: #7cc76b;
+  --color-green-deep: #2b5c33;
+  --color-green-deeper: #1d3e26;
+  --color-orange: #ff9b42;
+  --color-orange-strong: #f27a1a;
+  --color-orange-deep: #54300f;
+  --color-orange-deeper: #3a2413;
+  --color-on-orange: #2b1503;
+  --color-blue: #2f6fd0;
+  --color-blue-bright: #6ba4f2;
+  --color-blue-deep: #24528f;
+  --color-blue-deeper: #1b335f;
+  --color-blue-low: #20304c;
+  --color-pink: #ff9cc6;
+  --color-pink-deep: #6b2d55;
+  --color-pink-deeper: #43203a;
+  --color-cream: #fff3d6;
+
+  /* Rojo: borrar y errores. */
+  --color-danger: #ff8f85;
+  --color-danger-soft: #ffcbc5;
+  --color-danger-key: #5c2b27;
+  --color-danger-edge: #3a1b18;
+  --color-on-danger: #ffd9d5;
+  --color-success: #7cc76b;
+  --color-warning: #ff9b42;
+
+  /* Oro, plata y bronce: solo puestos y premios. */
+  --color-gold: #ffd257;
+  --color-gold-edge: #d99c1c;
+  --color-silver: #dde4ea;
+  --color-silver-edge: #97a5b3;
+  --color-bronze: #eda06c;
+  --color-bronze-edge: #b3622e;
+  --color-on-medal: #33210a;
+
+  /* Los cambia cada módulo (utilidades `tone-*`): texto de apoyo, texto de error y borde de lo que se recorta contra el fondo. */
+  --color-on-tone: var(--color-fg-muted);
+  --color-danger-text: var(--color-danger);
+  --color-cutout: var(--color-surface-1);
+  --color-key-edge: #232625;
+
+  /* Letra: cinco tamaños y nada más. */
+  --text-ui-xs: 0.8125rem;
+  --text-ui-xs--line-height: 1.3;
+  --text-ui-sm: 0.9375rem;
+  --text-ui-sm--line-height: 1.35;
+  --text-ui-md: 1.125rem;
+  --text-ui-md--line-height: 1.2;
+  --text-ui-lg: 1.5rem;
+  --text-ui-lg--line-height: 1.15;
+  --text-ui-xl: 2.125rem;
+  --text-ui-xl--line-height: 1.05;
+
+  --radius-card: 24px;
+  --radius-key: 18px;
+  --radius-sheet: 28px;
+  /* Alto del canto de una tecla. */
+  --spacing-edge: 5px;
+}
+
+@theme {
   /* Tailwind 4 ya no trae max-w-screen-*: se usan en todo el shell y las páginas. */
   --container-screen-sm: 40rem;
   --container-screen-md: 48rem;
 
-  --font-sans: var(--font-montserrat), ui-sans-serif, system-ui, sans-serif;
-  --radius-card: 1.25rem;
-  --shadow-card: 0 1px 0 0 rgb(255 255 255 / 0.04) inset, 0 8px 24px -12px rgb(0 0 0 / 0.6);
+  --font-sans: var(--font-mona), ui-sans-serif, system-ui, sans-serif;
+  /* Los módulos se separan por luz, sin sombra. Queda para lo que flota (la usan pantallas viejas). */
+  --shadow-card: 0 8px 24px -12px rgb(0 0 0 / 0.6);
   --spacing-13: 3.25rem;
 
   --animate-sheet-in: sheet-in 220ms cubic-bezier(0.32, 0.72, 0, 1);
@@ -36,6 +107,20 @@
   --animate-ring-burst: ring-burst 900ms ease-out both;
   --animate-confetti: confetti 2.4s cubic-bezier(0.2, 0.6, 0.4, 1) both;
   --animate-glow: glow 1.8s ease-in-out infinite;
+  /* Juego: seis latidos y para; giro lento de fondo. */
+  --animate-beat: beat 1.8s ease-in-out 6;
+  --animate-turn: turn 60s linear infinite;
+
+  @keyframes beat {
+    50% {
+      transform: scale(1.07);
+    }
+  }
+  @keyframes turn {
+    to {
+      transform: rotate(360deg);
+    }
+  }
 
   @keyframes sheet-in {
     from {
@@ -97,27 +182,65 @@
 }
 
 /*
- * Temas (src/lib/themes.ts, portados de el-bravo-prod). "manu" (negro) es el de @theme; "leo" es el azul
- * marino original. Selector por atributo (no solo :root) para que la vista previa de cada tema en Ajustes
- * se pinte con sus colores aunque el resto de la app use el otro.
+ * Apertura de la app instalada. Sigue a la pantalla de arranque del sistema, que no se puede animar: empieza igual
+ * que ella (Android dibuja el ícono a sangre de 240 dp, recortado, en el centro de la pantalla) y desde ahí el logo
+ * toma aire, se viene encima y se disuelve mientras aparece la app. No tapa los toques. En el navegador no existe.
  */
-[data-theme="manu"] {
-  --color-bg: #0a0a0a;
-  --color-surface-1: #171717;
-  --color-surface-2: #212121;
-  --color-surface-3: #2c2c2c;
-  --color-border: #2a2a2a;
-  --color-fg-muted: #a3a3a3;
-  --color-fg-subtle: #6e6e6e;
+.opening {
+  display: none;
 }
-[data-theme="leo"] {
-  --color-bg: #08142d;
-  --color-surface-1: #0f1d35;
-  --color-surface-2: #172742;
-  --color-surface-3: #22365a;
-  --color-border: #2c4268;
-  --color-fg-muted: #a3b3cc;
-  --color-fg-subtle: #6b7f9e;
+@media (display-mode: standalone) {
+  .opening {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    display: grid;
+    place-items: center;
+    /* El sistema centra en la pantalla entera; la app no cuenta la barra de estado ni la de botones. */
+    padding-top: 1rem;
+    background: var(--color-bg);
+    pointer-events: none;
+    animation: opening-veil 0.55s ease-in 0.35s both;
+  }
+  .opening-key {
+    position: relative;
+    width: 15rem;
+    height: 15rem;
+    border-radius: 33%;
+    background: linear-gradient(var(--color-primary-high), var(--color-primary-strong));
+    color: var(--color-on-primary);
+    animation: opening-key 0.55s cubic-bezier(0.5, 0, 0.9, 0.5) 0.35s both;
+  }
+  /* El símbolo, donde lo deja el ícono a sangre (scripts/pwa/brand.mjs, `bleedIcon`). */
+  .opening-mark {
+    position: absolute;
+    top: 20.73%;
+    left: 20.08%;
+    width: 61.76%;
+    height: 61.76%;
+  }
+}
+@keyframes opening-veil {
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+@keyframes opening-key {
+  30% {
+    opacity: 1;
+    transform: scale(0.9);
+  }
+  75% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.8);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -125,6 +248,8 @@
   *::before,
   *::after {
     animation-duration: 1ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 1ms !important;
   }
 }
@@ -161,15 +286,223 @@
   button {
     font: inherit;
   }
+  :focus-visible {
+    outline: 3px solid var(--color-fg);
+    outline-offset: 3px;
+  }
+  ::placeholder {
+    color: var(--color-fg-muted);
+    opacity: 1;
+  }
+  /* El lugar del canto (utilidad `key`). Va en la base para que le gane el espaciado del contenedor: `space-y-*` usa `:where()`. */
+  .key {
+    margin-bottom: var(--spacing-edge);
+  }
+}
+
+/* ── Letra ── */
+@utility font-title {
+  font-weight: 700;
+  font-stretch: 112%;
+  letter-spacing: -0.02em;
+}
+@utility font-number {
+  font-weight: 800;
+  font-stretch: 118%;
+  letter-spacing: -0.03em;
+}
+/* Lo que se escribe: 15 px, y 16 en iOS, que con menos hace zoom al enfocar. */
+@utility text-field {
+  font-size: 0.9375rem;
+  line-height: 1.35;
+  @supports (-webkit-touch-callout: none) {
+    font-size: 1rem;
+  }
+}
+
+/* ── Teclas: lo que tiene canto se toca y se hunde; lo que solo se mira, nunca lleva canto ── */
+@utility key {
+  --key-edge: var(--color-bg);
+  border-radius: var(--radius-key);
+  font-weight: 700;
+  transition:
+    transform 90ms ease-out,
+    box-shadow 90ms ease-out;
+  touch-action: manipulation;
+
+  /* Con el doble de peso: un `shadow-*` de la pantalla no borra el canto. */
+  &.key {
+    box-shadow: 0 var(--spacing-edge) 0 var(--key-edge);
+  }
+  &:active,
+  &[data-pressed],
+  &[aria-busy="true"]:disabled {
+    transform: translateY(4px);
+    box-shadow: 0 1px 0 var(--key-edge);
+  }
+  &:disabled:not([aria-busy="true"]) {
+    background: color-mix(in srgb, var(--color-fg) 10%, transparent);
+    color: var(--color-fg-muted);
+    box-shadow: none;
+    transform: translateY(var(--spacing-edge));
+  }
+}
+@utility key-primary {
+  --key-edge: var(--color-primary-edge);
+  background: linear-gradient(180deg, var(--color-primary-high), var(--color-primary-strong));
+  color: var(--color-on-primary);
+}
+@utility key-secondary {
+  --key-edge: var(--color-key-edge);
+  background: var(--color-surface-3);
+  color: var(--color-fg);
+}
+@utility key-danger {
+  --key-edge: var(--color-danger-edge);
+  background: var(--color-danger-key);
+  color: var(--color-on-danger);
+}
+
+/* ── Módulos: el color dice de qué habla. `--figure-*` son los dos trazos de las figuras ── */
+@utility tone-gray {
+  --figure-back: #6b7470;
+  --figure-front: #929c97;
+  background: var(--color-surface-1);
+}
+@utility tone-green {
+  --color-on-tone: #cfe8cf;
+  --color-danger-text: var(--color-danger-soft);
+  --color-cutout: #25502d;
+  --figure-back: #3f8f55;
+  --figure-front: #6fd07a;
+  background: linear-gradient(150deg, var(--color-green-deep), var(--color-green-deeper));
+}
+@utility tone-orange {
+  --color-on-tone: #ebc6a6;
+  --color-danger-text: var(--color-danger-soft);
+  --color-cutout: #472a11;
+  --figure-back: #a35717;
+  --figure-front: var(--color-orange);
+  background: linear-gradient(150deg, var(--color-orange-deep), var(--color-orange-deeper));
+}
+@utility tone-blue {
+  --color-on-tone: #c5daf7;
+  --color-danger-text: var(--color-danger-soft);
+  --color-cutout: #20437a;
+  --figure-back: var(--color-blue);
+  --figure-front: var(--color-blue-bright);
+  background: linear-gradient(150deg, var(--color-blue-deep), var(--color-blue-deeper));
+}
+@utility tone-pink {
+  --color-on-tone: #f4cde1;
+  --color-danger-text: var(--color-danger-soft);
+  --color-cutout: #57274a;
+  --figure-back: #b04f88;
+  --figure-front: var(--color-pink);
+  background: linear-gradient(150deg, var(--color-pink-deep), var(--color-pink-deeper));
+}
+/* La semana cumplida: naranja encendido con tinta oscura. */
+@utility tone-met {
+  --color-on-tone: #43230a;
+  --color-danger-text: #6b100c;
+  --color-cutout: #f99c46;
+  --flame: #8f3b06;
+  --met-from: #ffb35f;
+  --met-to: #f6872a;
+  background: linear-gradient(150deg, var(--met-from), var(--met-to));
+  color: var(--color-on-orange);
+}
+
+/* ── Caras sin foto: cinco tonos apagados por persona; el lima es solo de quien mira ── */
+@utility face-you {
+  background: linear-gradient(160deg, var(--color-primary-high), var(--color-primary-strong));
+  color: var(--color-on-primary);
+}
+@utility face-1 {
+  --face-from: #a34a3c;
+  --face-to: #7a3329;
+  background: linear-gradient(160deg, var(--face-from), var(--face-to));
+}
+@utility face-2 {
+  --face-from: #2f7389;
+  --face-to: #20525f;
+  background: linear-gradient(160deg, var(--face-from), var(--face-to));
+}
+@utility face-3 {
+  --face-from: #8a4a78;
+  --face-to: #623354;
+  background: linear-gradient(160deg, var(--face-from), var(--face-to));
+}
+@utility face-4 {
+  --face-from: #7d6a35;
+  --face-to: #5a4c24;
+  background: linear-gradient(160deg, var(--face-from), var(--face-to));
+}
+@utility face-5 {
+  --face-from: #5a6d7c;
+  --face-to: #41505c;
+  background: linear-gradient(160deg, var(--face-from), var(--face-to));
+}
+
+/* ── Portadas de rutina: cinco verdes. Las usan las piezas de `src/components/game` ── */
+@utility cover-emerald {
+  --cover-from: #23804a;
+  --cover-to: #124228;
+  --cover-mid: #2f9c5a;
+  --cover-vivid: #5fce6d;
+  --cover-ball: #b8f135;
+  --cover-soft: #d3f0d9;
+  --cover-edge: #0c2c1a;
+  background: linear-gradient(160deg, var(--cover-from), var(--cover-to));
+}
+@utility cover-olive {
+  --cover-from: #5b7515;
+  --cover-to: #38490d;
+  --cover-mid: #779a1c;
+  --cover-vivid: #a3cf2c;
+  --cover-ball: #e9ffb0;
+  --cover-soft: #ecf7cd;
+  --cover-edge: #222d07;
+  background: linear-gradient(160deg, var(--cover-from), var(--cover-to));
+}
+@utility cover-leaf {
+  --cover-from: #3a7d2c;
+  --cover-to: #1f4d1b;
+  --cover-mid: #56a83e;
+  --cover-vivid: #9be36b;
+  --cover-ball: #f3ffd9;
+  --cover-soft: #dcf3cf;
+  --cover-edge: #13330f;
+  background: linear-gradient(160deg, var(--cover-from), var(--cover-to));
+}
+@utility cover-sage {
+  --cover-from: #54705f;
+  --cover-to: #32463b;
+  --cover-mid: #7a9a86;
+  --cover-vivid: #bcd9c3;
+  --cover-ball: #b8f135;
+  --cover-soft: #dfeee3;
+  --cover-edge: #1f2d25;
+  background: linear-gradient(160deg, var(--cover-from), var(--cover-to));
+}
+@utility cover-petrol {
+  --cover-from: #0f7468;
+  --cover-to: #0a4640;
+  --cover-mid: #16998a;
+  --cover-vivid: #43cfb5;
+  --cover-ball: #d2fff0;
+  --cover-soft: #cdf2ea;
+  --cover-edge: #062b27;
+  background: linear-gradient(160deg, var(--cover-from), var(--cover-to));
 }
 
 @utility bg-primary-gradient {
-  background-image: linear-gradient(to bottom, var(--color-primary), var(--color-primary-strong));
+  background-image: linear-gradient(to bottom, var(--color-primary-high), var(--color-primary-strong));
 }
 
-/* Barras horizontales: del verde oscuro (base) al verde vivo (extremo de datos). */
+/* Barras horizontales: del verde bosque (base) al lima (extremo de datos). */
 @utility bg-primary-gradient-x {
-  background-image: linear-gradient(to right, var(--color-primary-strong), var(--color-primary));
+  background-image: linear-gradient(to right, var(--color-forest), var(--color-primary));
 }
 
 @utility pb-safe {
@@ -178,60 +511,6 @@
 
 @utility pt-safe {
   padding-top: env(safe-area-inset-top);
-}
-
-/*
- * Scrollbars legacy (usadas por pantallas viejas: GroupPageClient, profile,
- * GroupSeasonActivities, GroupUserCalendar). Migradas a tokens.
- */
-@utility minimal-scrollbar {
-  scrollbar-width: thin;
-  scrollbar-color: transparent transparent;
-
-  &::-webkit-scrollbar {
-    width: 6px;
-  }
-  &::-webkit-scrollbar-button {
-    display: none;
-    width: 0;
-    height: 0;
-  }
-  &::-webkit-scrollbar-track {
-    background: transparent;
-  }
-  &::-webkit-scrollbar-thumb {
-    background-color: transparent;
-    border-radius: 999px;
-  }
-  &:hover {
-    scrollbar-color: rgb(255 255 255 / 0.25) transparent;
-  }
-  &:hover::-webkit-scrollbar-thumb {
-    background-color: rgb(255 255 255 / 0.25);
-  }
-}
-
-@utility scrollbar-elbravo {
-  scrollbar-width: thin;
-  scrollbar-color: var(--color-fg-subtle) var(--color-surface-1);
-
-  &::-webkit-scrollbar {
-    width: 10px;
-    height: 10px;
-  }
-  &::-webkit-scrollbar-track,
-  &::-webkit-scrollbar-corner {
-    background: var(--color-surface-1);
-    border-radius: 9999px;
-  }
-  &::-webkit-scrollbar-thumb {
-    background: var(--color-fg-subtle);
-    border-radius: 9999px;
-    border: 2px solid var(--color-surface-1);
-  }
-  &::-webkit-scrollbar-thumb:hover {
-    background: var(--color-fg-muted);
-  }
 }
 
 @utility no-scrollbar {

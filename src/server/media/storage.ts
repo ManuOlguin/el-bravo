@@ -2,6 +2,7 @@ import "server-only";
 import {
   DeleteObjectCommand,
   HeadObjectCommand,
+  ListObjectsV2Command,
   PutObjectCommand,
   S3Client,
   S3ServiceException,
@@ -83,6 +84,20 @@ export async function headObject(key: string): Promise<{ size: number; contentTy
 export async function deleteObject(key: string): Promise<void> {
   const { client, bucket } = config();
   await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+}
+
+/** Todas las claves de una carpeta (`avatars/<userId>/`). La barra final es obligatoria: sin ella `u1` traería también `u10`. */
+export async function listKeys(prefix: string): Promise<string[]> {
+  if (!prefix.endsWith("/")) throw new Error(`listKeys needs a folder prefix: ${JSON.stringify(prefix)}`);
+  const { client, bucket } = config();
+  const keys: string[] = [];
+  let token: string | undefined;
+  do {
+    const page = await client.send(new ListObjectsV2Command({ Bucket: bucket, Prefix: prefix, ContinuationToken: token }));
+    for (const o of page.Contents ?? []) if (o.Key) keys.push(o.Key);
+    token = page.IsTruncated ? page.NextContinuationToken : undefined;
+  } while (token);
+  return keys;
 }
 
 /** Subida desde el server (script de migración). */

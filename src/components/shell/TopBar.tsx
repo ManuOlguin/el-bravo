@@ -1,63 +1,67 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Avatar } from "@/src/components/ui/Avatar";
 import { cn } from "@/src/components/ui/cn";
-import { DEFAULT_TZ } from "@/src/lib/time";
-import { NotificationBell } from "@/src/features/notifications/NotificationBell";
-import { NAV_ITEMS, isNavItemActive } from "./nav-items";
+import { Icon } from "@/src/components/ui/Icon";
+import { Bell } from "./Bell";
+import { Logo } from "./Logo";
+import { NAV_ITEMS, isRoot } from "./nav-items";
+import { useSection } from "./useSection";
 
-/** `unreadNotifications`/`timezone` los carga el layout para la campana (W2-3). */
+/** `unreadNotifications` lo carga el layout para la campana. */
 export type ShellUser = { id: string; name: string | null; photoUrl: string | null; unreadNotifications?: number; timezone?: string };
 
+const focus = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fg";
+
 /**
- * Barra superior: logo a la izquierda; `rightSlot` (p. ej. la campana de W2-3) + avatar a la derecha.
- * Desde `sm:` muestra además los links de navegación habilitados.
+ * Cabecera de las cuatro raíces: logotipo, campana y engranaje, también en Perfil. En las demás pantallas del
+ * celular manda `PageHeader` y esta no se ve. Desde `sm:` está en toda pantalla con barra, con el menú.
+ * Los topes en `vw` son para la letra grande: a tamaño normal no actúan.
  */
-export function TopBar({ user, rightSlot }: { user: ShellUser | null; rightSlot?: React.ReactNode }) {
+export function TopBar() {
   const pathname = usePathname();
+  const section = useSection();
   return (
-    <header className="sticky top-0 z-30 border-b border-border bg-bg/90 pt-safe backdrop-blur">
-      <div className="mx-auto flex h-14 w-full max-w-screen-md items-center gap-3 px-4">
-        <Link
-          href="/home"
-          className="shrink-0 rounded-lg text-lg font-extrabold tracking-tight text-fg transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary active:scale-95"
-        >
-          El <span className="text-primary">Bravo</span>
+    <header className={cn("sticky top-0 z-30 bg-bg pt-safe", !isRoot(pathname) && "hidden sm:block")}>
+      <div className="mx-auto flex min-h-[60px] w-full max-w-screen-md items-center gap-2 pl-[min(1.25rem,6vw)] pr-[min(0.875rem,4vw)] sm:min-h-14 sm:px-4">
+        <Link href="/home" aria-label="El Bravo, ir a Inicio" className={cn("inline-flex min-h-11 shrink-0 items-center rounded-lg", focus)}>
+          <Logo />
         </Link>
 
-        {user && (
-          <nav aria-label="Navegación principal" className="hidden min-w-0 flex-1 items-center gap-1 sm:flex">
-            {NAV_ITEMS.filter((i) => i.enabled).map((item) => {
-              const active = isNavItemActive(item, pathname);
-              return (
-                <Link
-                  key={item.id}
-                  href={item.href}
-                  aria-current={active ? "page" : undefined}
-                  className={cn(
-                    "rounded-lg px-3 py-2 text-sm font-semibold transition-[transform,background-color,color] duration-100 active:scale-95",
-                    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
-                    item.primary
-                      ? "bg-primary-gradient text-on-primary hover:brightness-110"
-                      : active
-                        ? "bg-surface-2 text-primary"
-                        : "text-fg-muted hover:bg-surface-2 hover:text-fg"
-                  )}
-                >
-                  {item.label}
-                </Link>
-              );
-            })}
-          </nav>
-        )}
+        <nav aria-label="Navegación principal" className="ml-3 hidden min-w-0 flex-1 items-center gap-1 sm:flex">
+          {NAV_ITEMS.map((item) => {
+            const active = item.id === section;
+            return (
+              <Link
+                key={item.id}
+                href={item.href}
+                aria-current={active ? "page" : undefined}
+                className={cn(
+                  "inline-flex min-h-11 items-center rounded-2xl px-3 text-ui-sm font-semibold transition-colors duration-100",
+                  focus,
+                  item.primary
+                    ? "bg-primary font-bold text-on-primary"
+                    : active
+                      ? "bg-surface-3 text-fg"
+                      : "text-fg-muted hover:bg-surface-2 hover:text-fg"
+                )}
+              >
+                {item.label}
+              </Link>
+            );
+          })}
+        </nav>
 
-        {user && (
-          <div className="ml-auto flex shrink-0 items-center gap-2">
-            {rightSlot ?? <NotificationBell initialCount={user.unreadNotifications ?? 0} tz={user.timezone ?? DEFAULT_TZ} />}
-            <Avatar name={user.name} src={user.photoUrl} size="sm" href="/profile" />
-          </div>
-        )}
+        <div className="ml-auto flex shrink-0 items-center">
+          <Bell />
+          <Link
+            href="/settings"
+            aria-label="Ajustes"
+            className={cn("grid size-[min(3rem,15vw)] shrink-0 place-items-center rounded-2xl text-fg active:bg-surface-2", focus)}
+          >
+            <Icon name="gear" />
+          </Link>
+        </div>
       </div>
     </header>
   );

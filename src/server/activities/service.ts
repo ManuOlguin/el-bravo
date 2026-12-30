@@ -5,6 +5,7 @@ import { parseDrops } from "@/src/lib/sets";
 import { zonedToUtc, localDateOf, localTimeOf } from "@/src/lib/time";
 import { AuthError } from "@/src/server/auth/errors";
 import { activityInputSchema, type ActivityInput } from "@/src/schemas/workout";
+import { resolveCustomCategoryName } from "./custom-name";
 import { runActivityEffects, type ActivitySnapshot, type ActivityEffects } from "./effects";
 
 /**
@@ -18,6 +19,7 @@ const snapshotSelect = {
   id: true,
   userId: true,
   activityCategoryId: true,
+  customCategoryName: true,
   startedAt: true,
   durationMinutes: true,
 } as const;
@@ -26,11 +28,13 @@ async function userTz(userId: string) {
   return (await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { timezone: true } })).timezone;
 }
 
-async function assertRoutineOwner(tx: Tx, userId: string, routineId: string | null | undefined) {
-  if (!routineId) return;
+/** La rutina con la que se guarda. Si ya se borró, el entrenamiento se guarda sin ella: es lo que habría quedado si se borraba después. */
+async function ownRoutineId(tx: Tx, userId: string, routineId: string | null | undefined): Promise<string | null> {
+  if (!routineId) return null;
   const r = await tx.routine.findUnique({ where: { id: routineId }, select: { userId: true } });
-  if (!r) throw new AuthError("NOT_FOUND");
+  if (!r) return null;
   if (r.userId !== userId) throw new AuthError("FORBIDDEN");
+  return routineId;
 }
 
 /** Ejercicios y series de la rutina a los que se puede enlazar este entrenamiento. */
@@ -98,20 +102,23 @@ export async function createActivity(
   let after: ActivitySnapshot;
   try {
     after = await prisma.$transaction(async (tx) => {
-      await assertRoutineOwner(tx, userId, input.routineId);
+      const routineId = await ownRoutineId(tx, userId, input.routineId);
+      const customCategoryName = await resolveCustomCategoryName(tx, input.activityCategoryId, input.customCategoryName);
       const a = await tx.activity.create({
         data: {
           userId,
           activityCategoryId: input.activityCategoryId,
-          routineId: input.routineId ?? null,
+          customCategoryName,
+          routineId,
           startedAt,
           durationMinutes: input.durationMinutes,
           notes: input.notes ?? null,
+          publicNote: input.publicNote ?? null,
           clientRequestId: input.clientRequestId,
         },
         select: snapshotSelect,
       });
-      await writeExercises(tx, a.id, input);
+      await writeExercises(tx, a.id, { ...input, routineId });
       return a;
     });
   } catch (e) {
@@ -132,7 +139,7 @@ async function loadOwned(userId: string, activityId: string): Promise<ActivitySn
   return a;
 }
 
-/** Reemplaza todos los campos y los ejercicios/series. El clientRequestId original no cambia. */
+/** Reemplaza todos los campos y los ejercicios/series. Una nota que no viene (`undefined`) queda como estaba; `null` la borra. El clientRequestId original no cambia. */
 export async function updateActivity(
   userId: string,
   activityId: string,
@@ -142,20 +149,23 @@ export async function updateActivity(
   const before = await loadOwned(userId, activityId);
   const startedAt = zonedToUtc(input.localDate, input.localTime, await userTz(userId));
   const after = await prisma.$transaction(async (tx) => {
-    await assertRoutineOwner(tx, userId, input.routineId);
+    const routineId = await ownRoutineId(tx, userId, input.routineId);
+    const customCategoryName = await resolveCustomCategoryName(tx, input.activityCategoryId, input.customCategoryName);
     await tx.activityExercise.deleteMany({ where: { activityId } });
     const a = await tx.activity.update({
       where: { id: activityId },
       data: {
         activityCategoryId: input.activityCategoryId,
-        routineId: input.routineId ?? null,
+        customCategoryName,
+        routineId,
         startedAt,
         durationMinutes: input.durationMinutes,
-        notes: input.notes ?? null,
+        ...(input.notes !== undefined ? { notes: input.notes } : {}),
+        ...(input.publicNote !== undefined ? { publicNote: input.publicNote } : {}),
       },
       select: snapshotSelect,
     });
-    await writeExercises(tx, activityId, input);
+    await writeExercises(tx, activityId, { ...input, routineId });
     return a;
   });
   return { effects: await runActivityEffects({ userId, before, after }) };
@@ -181,11 +191,13 @@ export async function getActivityForEdit(userId: string, activityId: string): Pr
     id: a.id,
     clientRequestId: `edit-${a.id}`,
     activityCategoryId: a.activityCategoryId,
+    customCategoryName: a.customCategoryName,
     routineId: a.routineId,
     localDate: localDateOf(a.startedAt, tz),
     localTime: localTimeOf(a.startedAt, tz),
     durationMinutes: a.durationMinutes,
     notes: a.notes,
+    publicNote: a.publicNote,
     exercises: a.exercises.map((e) => ({
       exerciseId: e.exerciseId,
       notes: e.notes,

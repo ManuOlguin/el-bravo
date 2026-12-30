@@ -1,17 +1,19 @@
 import "server-only";
 import { prisma } from "@/src/lib/db";
+import { personName } from "@/src/lib/person";
 import { dbDateToLocalDate, localDateOf } from "@/src/lib/time";
+import { isGroupOwner } from "@/src/server/groups/permissions";
 import { getGroupForMember } from "@/src/server/groups/queries";
 import type { CategoryOption } from "./season-form-state";
-import { seasonSummarySelect, toSeasonSummary } from "./summary";
-import type { SeasonSummary } from "./types";
+import { seasonSummarySelect, toEditableSeason } from "./summary";
+import type { EditableSeason } from "./types";
 
 export type SeasonFormData = {
-  group: { id: string; name: string; timezone: string; myRole: "admin" | "member" };
+  group: { id: string; name: string; timezone: string; myRole: "admin" | "member"; isOwner: boolean; ownerName: string | null };
   categories: CategoryOption[];
   today: string;
   otherSeasons: { name: string; startDate: string; endDate: string }[];
-  season: SeasonSummary | null;
+  season: EditableSeason | null;
 };
 
 /**
@@ -24,14 +26,15 @@ export async function getSeasonFormData(groupId: string, viewerId: string, seaso
     prisma.activityCategory.findMany({ where: { isActive: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, slug: true, name: true } }),
     prisma.season.findMany({ where: { groupId }, select: { id: true, name: true, startDate: true, endDate: true } }),
   ]);
+  const owner = group.members.find((m) => m.userId === group.ownerId);
   const row = seasonId ? await prisma.season.findFirst({ where: { id: seasonId, groupId }, select: seasonSummarySelect }) : null;
   return {
-    group: { id: group.id, name: group.name, timezone: group.timezone, myRole: group.myRole },
+    group: { id: group.id, name: group.name, timezone: group.timezone, myRole: group.myRole, isOwner: isGroupOwner(group, viewerId), ownerName: owner ? personName({ id: owner.userId, name: owner.name }) : null },
     categories,
     today: localDateOf(now, group.timezone),
     otherSeasons: seasons
       .filter((s) => s.id !== seasonId)
       .map((s) => ({ name: s.name, startDate: dbDateToLocalDate(s.startDate), endDate: dbDateToLocalDate(s.endDate) })),
-    season: row ? toSeasonSummary(row, viewerId, group.timezone, now) : null,
+    season: row ? toEditableSeason(row, viewerId, group.timezone, now) : null,
   };
 }

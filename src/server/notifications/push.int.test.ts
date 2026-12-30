@@ -63,7 +63,7 @@ describe("push web (web-push mockeado)", () => {
     expect(sendNotification).toHaveBeenCalledTimes(2);
     const [s, payload] = sendNotification.mock.calls[0];
     expect(s).toEqual(sub(1));
-    expect(JSON.parse(payload)).toMatchObject({ title: "👋 Ana empezó a seguirte", href: `/u/${ana.id}`, icon: "/icons/icon-192.png" });
+    expect(JSON.parse(payload)).toMatchObject({ title: "👋 Ana empezó a seguirte", href: `/u/${ana.id}`, icon: "/icons/icon-192.png", badge: "/icons/badge-96.png" });
     expect((await prisma.notification.findFirstOrThrow()).pushedAt).toEqual(expect.any(Date));
     // el cron no lo vuelve a mandar
     await sendPendingPush(NOW);

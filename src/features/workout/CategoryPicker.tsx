@@ -1,66 +1,111 @@
 "use client";
-import { useState } from "react";
-import { cn } from "@/src/components/ui";
-import { categoryIcon } from "./category-icons";
+import { useRef, useState } from "react";
+import { Field, Icon, Input, Sheet, SheetOption, cn } from "@/src/components/ui";
+import { CUSTOM_CATEGORY_MAX } from "@/src/schemas/workout";
+import { OTHER_CATEGORY_SLUG } from "@/src/server/activities/category-label";
+import { CategoryIcon } from "./CategoryIcon";
+import { splitTiles } from "./category-tiles";
 import type { CategoryOption } from "./types";
 
-export { categoryIcon };
+const tile =
+  // El fondo y el canto van sobre el del módulo: sirve igual dentro de uno de color que en una hoja gris.
+  "key relative flex min-h-[78px] min-w-0 flex-col items-center justify-center gap-1 px-0.5 py-2 text-ui-xs font-semibold " +
+  "[--key-edge:color-mix(in_srgb,var(--color-scrim)_45%,transparent)]";
 
-/** Grilla de categorías grandes (las más usadas primero, ya vienen ordenadas). Muestra 6 y "Más…". */
+/** Las actividades más usadas como baldosas (ya vienen ordenadas) "Otra" y, al final, "Más actividades" con el resto. "Otra" pide decir qué hiciste. */
 export function CategoryPicker({
   categories,
   value,
   onChange,
   invalid,
-  initialVisible = 6,
+  customName,
+  onCustomNameChange,
+  customNameError,
 }: {
   categories: CategoryOption[];
   value: string | null;
   onChange(id: string): void;
   invalid?: boolean;
-  initialVisible?: number;
+  /** Lo que se escribió para "Otra". */
+  customName: string;
+  onCustomNameChange(v: string): void;
+  customNameError?: string;
 }) {
-  const [expanded, setExpanded] = useState(false);
-  const selectedIndex = categories.findIndex((c) => c.id === value);
-  const showAll = expanded || selectedIndex >= initialVisible;
-  const visible = showAll ? categories : categories.slice(0, initialVisible);
+  const [more, setMore] = useState(false);
+  const { tiles: visible, more: rest } = splitTiles(categories, value);
+  const field = useRef<HTMLDivElement>(null);
+  const asksName = categories.find((c) => c.id === value)?.slug === OTHER_CATEGORY_SLUG;
+  const choose = (c: CategoryOption) => {
+    onChange(c.id);
+    // El campo puede quedar fuera de la vista: el foco lleva hasta ahí.
+    if (c.slug === OTHER_CATEGORY_SLUG) setTimeout(() => field.current?.querySelector("input")?.focus(), 60);
+  };
 
   return (
-    <div role="radiogroup" aria-label="Tipo de actividad" aria-invalid={invalid || undefined} className="grid grid-cols-3 gap-2">
-      {visible.map((c) => {
-        const selected = c.id === value;
-        return (
-          <button
-            key={c.id}
-            type="button"
-            role="radio"
-            aria-checked={selected}
-            aria-label={c.name}
-            onClick={() => onChange(c.id)}
-            className={cn(
-              "flex min-h-20 flex-col items-center justify-center gap-1 rounded-xl border px-1 py-2 text-center text-xs font-semibold leading-tight",
-              "transition-[transform,background-color,border-color] duration-100 active:scale-95",
-              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
-              selected ? "border-primary bg-primary/15 text-primary" : "border-border bg-surface-2 text-fg-muted hover:bg-surface-3 hover:text-fg",
-              invalid && !value && "border-danger/60"
-            )}
-          >
-            <span className="text-2xl leading-none" aria-hidden="true">
-              {categoryIcon(c.slug)}
-            </span>
-            <span className="line-clamp-2">{c.name}</span>
+    <>
+      <div
+        role="radiogroup"
+        aria-label="Tipo de actividad"
+        aria-invalid={invalid || undefined}
+        className="grid grid-cols-[repeat(auto-fill,minmax(4.4rem,1fr))] gap-x-2 gap-y-2.5"
+      >
+        {visible.map((c) => {
+          const selected = c.id === value;
+          return (
+            <button
+              key={c.id}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              aria-label={c.name}
+              data-pressed={selected || undefined}
+              onClick={() => choose(c)}
+              className={cn(tile, selected ? "bg-well/60 font-bold" : "bg-fg/10")}
+            >
+              {selected && (
+                <span aria-hidden="true" className="pointer-events-none absolute inset-0 rounded-[inherit] border-3 border-primary">
+                  <span className="absolute top-1 right-1 grid h-5 w-5 place-items-center rounded-full bg-primary text-on-primary">
+                    <Icon name="check" size={13} />
+                  </span>
+                </span>
+              )}
+              <span className="text-green">
+                <CategoryIcon slug={c.slug} />
+              </span>
+              <span className="w-full text-center leading-tight hyphens-auto [overflow-wrap:anywhere]">{c.name}</span>
+            </button>
+          );
+        })}
+        {rest.length > 0 && (
+          <button type="button" aria-haspopup="dialog" onClick={() => setMore(true)} className={cn(tile, "bg-fg/10")}>
+            <Icon name="plus" size={36} className="text-green" />
+            <span className="w-full text-center leading-tight hyphens-auto [overflow-wrap:anywhere]">Más actividades</span>
           </button>
-        );
-      })}
-      {!showAll && categories.length > initialVisible && (
-        <button
-          type="button"
-          onClick={() => setExpanded(true)}
-          className="col-span-3 h-11 rounded-xl text-sm font-semibold text-fg-muted transition-colors hover:bg-surface-2 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-        >
-          Ver todas ({categories.length})
-        </button>
-      )}
-    </div>
+        )}
+      </div>
+      {asksName ? (
+        <div ref={field} className="mt-3.5">
+          <Field label="¿Qué hiciste?" htmlFor="custom-category" hint="Así se ve en tu actividad y tu historial." error={customNameError}>
+            <Input value={customName} onChange={(e) => onCustomNameChange(e.target.value)} maxLength={CUSTOM_CATEGORY_MAX} placeholder="Por ejemplo, pádel" autoComplete="off" />
+          </Field>
+        </div>
+      ) : null}
+      <Sheet open={more} onClose={() => setMore(false)} title="Más actividades">
+        <div className="grid gap-1">
+          {rest.map((c) => (
+            <SheetOption
+              key={c.id}
+              selected={c.id === value}
+              onClick={() => {
+                choose(c);
+                setMore(false);
+              }}
+            >
+              {c.name}
+            </SheetOption>
+          ))}
+        </div>
+      </Sheet>
+    </>
   );
 }

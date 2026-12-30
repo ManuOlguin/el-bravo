@@ -13,6 +13,8 @@ vi.mock("@/src/server/notifications", async (orig) => ({
 import { inviteFriendsToGroupAction, joinGroupByInviteTokenAction, createGroupAction, kickMemberAction } from "./groups";
 import { listFriendsAction } from "./social";
 import { notify } from "@/src/server/notifications";
+import { getOrCreateInviteCode, memberGroupByCode, previewInviteToken } from "@/src/server/groups/membership";
+import { signGroupInviteToken } from "@/src/server/groups/invite-token";
 import { SESSION_COOKIE, signSessionToken } from "@/src/server/auth/session";
 
 type U = { id: string; email: string };
@@ -61,14 +63,44 @@ describe("invitar amigos a un grupo", () => {
     expect(notify).not.toHaveBeenCalled();
   });
 
-  it("solo un admin puede invitar", async () => {
-    const { ana, beto, groupId } = await setup();
+  it("un miembro invita si el grupo lo permite", async () => {
+    const { beto, groupId } = await setup();
     await prisma.groupMember.create({ data: { groupId, userId: beto.id, role: "member" } });
     const dani = await user("Dani");
     await friends(beto, dani);
     await as(beto);
+    expect(await inviteFriendsToGroupAction(groupId, [dani.id])).toMatchObject({ ok: true, message: "Mandaste 1 invitación" });
+    const token = tokenFromNotify();
+    // Se apaga después de mandarla: deja de valer.
+    await prisma.group.update({ where: { id: groupId }, data: { membersCanInvite: false } });
     expect(await inviteFriendsToGroupAction(groupId, [dani.id])).toMatchObject({ ok: false, error: "No tenés permiso para hacer esto." });
-    void ana;
+    await as(dani);
+    expect(await joinGroupByInviteTokenAction(token)).toMatchObject({ ok: false, error: expect.stringContaining("ya no es válida") });
+    await prisma.group.update({ where: { id: groupId }, data: { membersCanInvite: true } });
+    expect((await joinGroupByInviteTokenAction(token)).ok).toBe(true);
+  });
+
+  it("un expulsado vuelve solo con la invitación de un admin", async () => {
+    const { ana, beto, groupId } = await setup();
+    const dani = await user("Dani");
+    await friends(beto, dani);
+    await friends(ana, dani);
+    await prisma.groupMember.createMany({ data: [beto, dani].map((u) => ({ groupId, userId: u.id, role: "member" as const })) });
+    await as(beto);
+    // Token de un miembro, emitido antes de que lo saquen y todavía sin vencer.
+    const byMember = await signGroupInviteToken({ groupId, userId: dani.id, inviterId: beto.id });
+    await as(ana);
+    expect((await kickMemberAction(groupId, dani.id)).ok).toBe(true);
+    await prisma.groupMember.update({ where: { groupId_userId: { groupId, userId: dani.id } }, data: { respondedAt: new Date(Date.now() - 60_000) } });
+    await as(beto);
+    expect(await inviteFriendsToGroupAction(groupId, [dani.id])).toMatchObject({ ok: false, error: "Solo un admin puede invitar a quien expulsaron del grupo." });
+    await as(dani);
+    expect(await joinGroupByInviteTokenAction(byMember)).toMatchObject({ ok: false, error: "Un admin te sacó de este grupo. Pedile que te invite de nuevo." });
+    await as(ana);
+    expect(await inviteFriendsToGroupAction(groupId, [dani.id])).toMatchObject({ ok: true });
+    const byAdmin = tokenFromNotify(vi.mocked(notify).mock.calls.length - 1);
+    await as(dani);
+    expect((await joinGroupByInviteTokenAction(byAdmin)).ok).toBe(true);
   });
 
   it("entrega la invitación como member_joined (kind: invite) y el token solo sirve a su destinatario", async () => {
@@ -119,12 +151,31 @@ describe("invitar amigos a un grupo", () => {
     expect(await joinGroupByInviteTokenAction(token)).toMatchObject({ ok: false, error: expect.stringContaining("Te sacaron del grupo") });
   });
 
-  it("la invitación deja de valer si quien la mandó ya no es admin", async () => {
+  it("la invitación deja de valer si quien la mandó ya no está en el grupo", async () => {
     const { ana, beto, groupId } = await setup();
     expect(await inviteFriendsToGroupAction(groupId, [beto.id])).toMatchObject({ ok: true, data: { invited: 1 } });
     const token = tokenFromNotify();
-    await prisma.groupMember.update({ where: { groupId_userId: { groupId, userId: ana.id } }, data: { role: "member" } });
+    await prisma.groupMember.update({ where: { groupId_userId: { groupId, userId: ana.id } }, data: { leftAt: new Date() } });
     await as(beto);
     expect(await joinGroupByInviteTokenAction(token)).toMatchObject({ ok: false, error: expect.stringContaining("ya no es válida") });
+  });
+
+  it("la vista previa de una invitación trae los datos del grupo y quién invita", async () => {
+    const { ana, beto, groupId } = await setup();
+    await prisma.group.update({ where: { id: groupId }, data: { description: "El último paga el asado." } });
+    const token = await signGroupInviteToken({ groupId, userId: beto.id, inviterId: ana.id });
+    expect(await previewInviteToken(beto.id, token)).toEqual({
+      ok: true, groupId, groupName: "Los Bravos", inviterName: "Ana", alreadyMember: false,
+      preview: { name: "Los Bravos", description: "El último paga el asado.", photoUrl: null, memberCount: 1, season: null, faces: [{ photoUrl: null, initials: "A" }] },
+    });
+    expect(await previewInviteToken(ana.id, token)).toEqual({ ok: false, error: "Esta invitación no es para vos." });
+  });
+
+  it("memberGroupByCode: el grupo del código, solo si ya es miembro", async () => {
+    const { ana, beto, groupId } = await setup();
+    const { code } = await getOrCreateInviteCode(groupId, false);
+    expect(await memberGroupByCode(ana.id, ` ${code.toLowerCase()} `)).toBe(groupId);
+    expect(await memberGroupByCode(beto.id, code)).toBeNull();
+    expect(await memberGroupByCode(ana.id, "ZZZZZZZZ")).toBeNull();
   });
 });

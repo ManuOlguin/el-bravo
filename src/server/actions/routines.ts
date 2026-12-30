@@ -4,8 +4,14 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireUser } from "@/src/server/auth/dal";
 import { fail, ok, parseInput, runAction, type ActionResult } from "@/src/server/http/result";
-import { routineInputSchema, routinesBatchSchema, type RoutineForEditor, type RoutineInput } from "@/src/schemas/routine";
-import { activityInputSchema, type ActivityInput } from "@/src/schemas/workout";
+import {
+  routineInputSchema,
+  routinesBatchSchema,
+  routineVisibilitySchema,
+  type RoutineForEditor,
+  type RoutineInput,
+  type RoutineVisibility,
+} from "@/src/schemas/routine";
 import {
   RoutineError,
   copyRoutine,
@@ -13,9 +19,10 @@ import {
   createRoutines,
   deleteRoutine,
   getRoutineForEditor,
+  setRoutineVisibility,
   updateRoutine,
-  updateRoutineFromWorkout,
 } from "@/src/server/routines/service";
+import { routineShareUrl } from "@/src/server/routines/share-url";
 
 const idSchema = z.string().min(1).max(64);
 const NOT_FOUND = "No encontramos esa rutina.";
@@ -89,17 +96,16 @@ export async function deleteRoutineAction(routineId: string): Promise<ActionResu
   });
 }
 
-/** "Actualizar la rutina con estos valores": las series del entrenamiento pasan a ser los objetivos. */
-export async function updateRoutineFromWorkoutAction(routineId: string, input: ActivityInput): Promise<ActionResult<void>> {
+/** "Hacer pública" / "Hacer privada". Devuelve el link para sumarlo al texto de compartir. */
+export async function setRoutineVisibilityAction(routineId: string, visibility: RoutineVisibility): Promise<ActionResult<{ shareUrl: string | null }>> {
   return guard(async () => {
     const user = await requireUser();
     const id = idSchema.safeParse(routineId);
-    if (!id.success) return fail(NOT_FOUND);
-    const parsed = parseInput(activityInputSchema, input);
-    if (!parsed.ok) return parsed.result;
-    await updateRoutineFromWorkout(user.id, id.data, parsed.data);
+    const v = routineVisibilitySchema.safeParse(visibility);
+    if (!id.success || !v.success) return fail(NOT_FOUND);
+    await setRoutineVisibility(user.id, id.data, v.data);
     revalidateRoutines(id.data);
-    return ok(undefined, "Rutina actualizada con estos valores");
+    return ok({ shareUrl: v.data === "public" ? routineShareUrl(id.data) : null });
   });
 }
 

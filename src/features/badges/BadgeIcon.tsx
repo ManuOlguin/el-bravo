@@ -1,52 +1,21 @@
-/** Íconos SVG inline por `iconKey` (sin dependencias). Usan `currentColor`. */
+/** Los dibujos de las insignias por `iconKey`, de 24 px. Toman `currentColor`. Sin dibujo propio, la medalla. */
+type Drawing = { d: string; ball?: [number, number, number] };
 
-const PATHS: Record<string, React.ReactNode> = {
-  flame: <path d="M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2 .8-3.4 2-4.5.2 1.6 1 2.5 2 2.5-.5-2.8.2-5.6 1-8Z" />,
-  dumbbell: (
-    <>
-      <path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11" />
-    </>
-  ),
-  run: (
-    <>
-      <circle cx="14.5" cy="4.5" r="1.5" />
-      <path d="M8 21l3-6 3 2v4M7 11l3-3h4l2 4 3 1M11 15l-1-4" />
-    </>
-  ),
-  bolt: <path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z" />,
-  leg: <path d="M9 3h5l-1 8 2 6 4 2v2h-7l-1-3-3-7 1-8Z" />,
-  abs: (
-    <>
-      <rect x="7" y="3" width="10" height="18" rx="4" />
-      <path d="M12 3v18M7 9h10M7 15h10" />
-    </>
-  ),
-  compass: (
-    <>
-      <circle cx="12" cy="12" r="9" />
-      <path d="m15.5 8.5-2 5-5 2 2-5 5-2Z" />
-    </>
-  ),
-  clock: (
-    <>
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 7v5l3 2" />
-    </>
-  ),
-  sunrise: (
-    <>
-      <path d="M3 18h18M6 18a6 6 0 0 1 12 0M12 4v4M4.9 9.9l1.4 1.4M19.1 9.9l-1.4 1.4M9.5 6.5 12 4l2.5 2.5" />
-    </>
-  ),
-  medal: (
-    <>
-      <circle cx="12" cy="15" r="5" />
-      <path d="M8.5 11 6 3h4l2 5 2-5h4l-2.5 8" />
-    </>
-  ),
+const DRAWINGS: Record<string, Drawing> = {
+  flame: { d: "M5 13l4.5 4.5L19 7" },
+  dumbbell: { d: "M4 12h16M7 7v10M17 7v10" },
+  bolt: { d: "M13 3 6 13.5h5L10.5 21 18 10h-5.5z" },
+  clock: { d: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4.5l3 1.5" },
+  leg: { d: "M10 10l-5 4 3 6M14 10l5 4-3 6", ball: [12, 5.5, 2.8] },
+  abs: { d: "M8 6h2M14 6h2M8 12h2M14 12h2M8 18h2M14 18h2" },
+  compass: { d: "M12 4v16M5 8l14 8M19 8 5 16" },
+  run: { d: "M8 9.5l6-.5-3.5 5 4 2.5-1.5 4M10.5 14 5 17", ball: [16, 5, 2.4] },
+  sunrise: { d: "M3 18h18M7 18a5 5 0 0 1 10 0M12 5v3M5 9l1.5 1.5M19 9l-1.5 1.5" },
+  medal: { d: "M12 20a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM8.5 11 6 3h4l2 5 2-5h4l-2.5 8" },
 };
 
 export function BadgeIcon({ iconKey, size = 28, className }: { iconKey: string | null; size?: number; className?: string }) {
+  const { d, ball } = DRAWINGS[iconKey ?? ""] ?? DRAWINGS.medal;
   return (
     <svg
       width={size}
@@ -54,13 +23,14 @@ export function BadgeIcon({ iconKey, size = 28, className }: { iconKey: string |
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.8"
+      strokeWidth="3"
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
       className={className}
     >
-      {PATHS[iconKey ?? ""] ?? PATHS.medal}
+      <path d={d} />
+      {ball ? <circle cx={ball[0]} cy={ball[1]} r={ball[2]} fill="currentColor" stroke="none" /> : null}
     </svg>
   );
 }

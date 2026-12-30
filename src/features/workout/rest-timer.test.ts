@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { adjustRest, formatClock, remaining, restFor } from "./rest-timer";
+import { adjustRest, formatClock, freezeRest, isFrozen, remaining, restFor, restLeft, thawRest } from "./rest-timer";
 
 describe("remaining", () => {
   it("cuenta hacia atrás en segundos enteros (redondeando hacia arriba)", () => {
@@ -43,4 +43,31 @@ describe("restFor", () => {
     expect(restFor({ restSeconds: null }, { restSeconds: null })).toBe(90);
     expect(restFor({ restSeconds: 0 }, { restSeconds: 120 })).toBe(0);
   });
+});
+
+describe("descanso frenado (entrenamiento en pausa)", () => {
+  const T0 = 1_000_000;
+  const timer = { id: T0, startMs: T0, totalS: 90 };
+
+  it("al frenar guarda los segundos que quedaban y deja de correr", () => {
+    const frozen = freezeRest(timer, T0 + 45_000);
+    expect(frozen).toEqual({ ...timer, frozenLeftS: 45 });
+    expect(isFrozen(frozen)).toBe(true);
+    expect(restLeft(frozen, T0 + 10 * 60_000)).toBe(45);
+    expect(freezeRest(frozen, T0 + 60_000)).toBe(frozen);
+  });
+
+  it("al seguir faltan los mismos segundos, y la barra sigue desde donde estaba", () => {
+    const later = T0 + 10 * 60_000;
+    const thawed = thawRest(freezeRest(timer, T0 + 45_000), later);
+    expect(thawed).toEqual({ id: T0, startMs: later - 45_000, totalS: 90 });
+    expect(restLeft(thawed!, later)).toBe(45);
+    expect(restLeft(thawed!, later + 45_000)).toBe(0);
+  });
+
+  it("si ya había terminado al frenar, al seguir no queda descanso", () => {
+    expect(thawRest(freezeRest(timer, T0 + 95_000), T0 + 200_000)).toBeNull();
+  });
+
+  it("seguir uno que no estaba frenado lo deja igual", () => expect(thawRest(timer, T0 + 5_000)).toBe(timer));
 });

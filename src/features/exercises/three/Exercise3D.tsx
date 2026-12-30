@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { Button, Chip, Spinner } from "@/src/components/ui";
+import { Button, Chip, InlineNotice, Segmented, Spinner } from "@/src/components/ui";
 import type { ExercisePlayer } from "@/src/vendor/exercise-player";
 import type { ExerciseModel3D } from "../types";
 
@@ -41,7 +41,7 @@ export default function Exercise3D({ model, name }: { model: ExerciseModel3D; na
     (async () => {
       const { ExercisePlayer } = await import("@/src/vendor/exercise-player");
       if (cancelled || !target) return;
-      const accent = getComputedStyle(document.documentElement).getPropertyValue("--color-primary").trim();
+      const accent = getComputedStyle(document.documentElement).getPropertyValue("--color-green").trim();
       created = new ExercisePlayer(target, { data: model.dataUrl, accent: accent || undefined });
       await created.load(model.clip, sex, model.shares);
       if (cancelled) return;
@@ -74,8 +74,8 @@ export default function Exercise3D({ model, name }: { model: ExerciseModel3D; na
   };
 
   return (
-    <div className="space-y-2">
-      <div className="relative h-80 overflow-hidden rounded-card bg-surface-2">
+    <div className="grid grid-cols-1 gap-2">
+      <div className="relative h-80 overflow-hidden rounded-key bg-well">
         {/* key: un contexto WebGL descartado no se puede reusar en el mismo canvas */}
         <canvas key={`${sex}-${attempt}`} ref={canvas} className="h-full w-full touch-none" role="img" aria-label={`Animación 3D de ${name}`} />
         {status === "loading" && (
@@ -84,36 +84,45 @@ export default function Exercise3D({ model, name }: { model: ExerciseModel3D; na
           </div>
         )}
         {status === "error" && (
-          <div className="absolute inset-0 grid place-content-center gap-3 p-4 text-center">
-            <p className="text-sm text-fg-muted">No pudimos mostrar el modelo 3D en este dispositivo.</p>
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => {
-                setStatus("loading");
-                setAttempt((a) => a + 1);
-              }}
+          <div className="absolute inset-0 grid grid-cols-1 content-center p-4">
+            <InlineNotice
+              kind="danger"
+              action={
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => {
+                    setStatus("loading");
+                    setAttempt((a) => a + 1);
+                  }}
+                >
+                  Reintentar
+                </Button>
+              }
             >
-              Reintentar
-            </Button>
+              No pudimos mostrar el modelo 3D en este dispositivo.
+            </InlineNotice>
           </div>
         )}
       </div>
-      <div className="flex flex-wrap gap-2">
-        <Chip size="sm" selected={!playing} onClick={() => setPlaying((v) => !v)}>
+      <p className="text-ui-xs text-fg-muted">Arrastrá para girar. En verde, los músculos que trabajan.</p>
+      <div role="group" aria-label="Animación" className="flex flex-wrap gap-2">
+        <Chip selected={!playing} onClick={() => setPlaying((v) => !v)}>
           Pausa
         </Chip>
-        <Chip size="sm" selected={slow} onClick={() => setSlow((v) => !v)}>
+        <Chip selected={slow} onClick={() => setSlow((v) => !v)}>
           Cámara lenta
         </Chip>
-        <Chip size="sm" selected={sex === "male"} onClick={() => pickSex("male")}>
-          Hombre
-        </Chip>
-        <Chip size="sm" selected={sex === "female"} onClick={() => pickSex("female")}>
-          Mujer
-        </Chip>
       </div>
-      <p className="text-xs text-fg-subtle">Arrastrá para girar. En verde, los músculos que trabajan.</p>
+      <Segmented<Sex>
+        label="Cuerpo"
+        value={sex}
+        onChange={pickSex}
+        options={[
+          { id: "male", label: "Hombre" },
+          { id: "female", label: "Mujer" },
+        ]}
+      />
     </div>
   );
 }

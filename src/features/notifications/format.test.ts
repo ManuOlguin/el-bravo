@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { badgeCount, dayLabel, groupByDay, highlight, relativeTime } from "./format";
+import { dayLabel, groupByDay, highlight, relativeTime } from "./format";
 
 const TZ = "America/Argentina/Buenos_Aires";
 const NOW = new Date("2026-11-04T18:00:00Z"); // 15:00 en Buenos Aires
@@ -47,9 +47,4 @@ describe("highlight", () => {
   it("sin coincidencias devuelve el texto entero", () => {
     expect(highlight("Hola", ["Chau"])).toEqual([{ text: "Hola", strong: false }]);
   });
-});
-
-it("badgeCount", () => {
-  expect(badgeCount(3)).toBe("3");
-  expect(badgeCount(10)).toBe("9+");
 });

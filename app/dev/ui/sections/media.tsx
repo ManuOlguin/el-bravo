@@ -41,9 +41,9 @@ export function MediaSection() {
         <PhotoGrid
           photos={photos}
           onDelete={async (id) => {
-            if (toastResult(await deleteActivityMediaAction(id), "Foto borrada")) {
-              setPhotos((p) => p.filter((x) => x.id !== id));
-            }
+            const deleted = toastResult(await deleteActivityMediaAction(id), "Foto borrada");
+            if (deleted) setPhotos((p) => p.filter((x) => x.id !== id));
+            return deleted;
           }}
         />
       </Card>

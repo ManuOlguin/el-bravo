@@ -1,64 +1,80 @@
-/** Lógica pura de la home (W2-4): mensaje del saludo y resumen de posición en una temporada. */
-import type { LocalDate } from "@/src/lib/time";
-import type { StandingRow } from "@/src/server/scoring/types";
+/** Lógica pura de "Tus temporadas" en Inicio. Los datos ya vienen filtrados por `standingsView`. */
+import { joinNames } from "@/src/components/game/reactions";
+import type { Outside } from "@/src/components/game/season-copy";
+import type { Who } from "@/src/components/ui/who";
+import { duelRivals } from "@/src/features/workout/celebration";
+import type { MiniStanding } from "@/src/features/workout/types";
+import type { ViewRow } from "@/src/server/seasons/visibility";
 
 export function firstName(name: string | null | undefined): string {
   const n = name?.trim();
   return n ? n.split(/\s+/)[0] : "";
 }
 
-/**
- * Mensaje dinámico del saludo según cómo viene la semana.
- * `days` son los 7 días (lunes..domingo) de la semana actual y `today` la fecha local de hoy.
- */
-export function greetingMessage(input: {
-  workoutsThisWeek: number;
-  goal: number;
-  currentStreakWeeks: number;
-  totalWorkouts: number;
-  days: { date: LocalDate }[];
-  today: LocalDate;
-}): string {
-  const { workoutsThisWeek: done, goal, currentStreakWeeks: streak, totalWorkouts, days, today } = input;
-  if (totalWorkouts === 0) return "Registrá tu primer entrenamiento y arrancá la racha 💪";
-  if (done >= goal) return streak > 1 ? `¡Semana cumplida! 🔥 Racha de ${streak}` : "¡Semana cumplida! 🔥";
-  const missing = goal - done;
-  const todayIndex = days.findIndex((d) => d.date === today);
-  const daysLeft = todayIndex < 0 ? 7 : 7 - todayIndex; // incluye hoy
-  if (missing > daysLeft) return "Esta semana no llegás al objetivo, pero cada entrenamiento suma 💪";
-  if (done === 0) return streak > 0 ? `Arrancá la semana con todo y sostené la racha de ${streak} 🔥` : "Arrancá la semana con todo";
-  return missing === 1 ? "Te falta 1 entrenamiento para cumplir la semana 💪" : `Te faltan ${missing} entrenamientos para cumplir la semana 💪`;
+/** `name`: el de pila. `gap` > 0: va adelante tuyo; 0: empatan; < 0: va atrás. */
+export type Rival = { who: Who; name: string; points: number; gap: number };
+
+/** Contra quiénes va el duelo, con la misma regla que el festejo (`duelRivals`). `rows` viene por puesto, de `standingsView`. */
+export function rivalsOf(rows: ViewRow[], meId: string): Rival[] {
+  const seen = rows.filter((r): r is MiniStanding => r.points !== null);
+  const me = seen.find((r) => r.userId === meId);
+  if (!me) return [];
+  return duelRivals(seen, meId).map(({ who, points }) => {
+    const named = rows.find((r) => r.userId === who.id)?.hasProfile;
+    return { who, name: named ? firstName(who.name) : who.name, points, gap: points - me.points };
+  });
 }
 
-export type StandingSummary = {
-  rank: number;
-  points: number;
-  members: number;
-  /** Puntos que le faltan para alcanzar al #1 (0 si es #1). */
-  gapToFirst: number;
-  /** Si es #1: ventaja sobre el siguiente (null si está solo o empatado con nadie detrás). */
-  leadOverNext: number | null;
+const tiedWith = (rivals: Rival[]) => joinNames(rivals.filter((r) => r.gap === 0).map((r) => r.name));
+
+/** "Estás a 110 de Nacho." El módulo la muestra solo cuando no hay duelo. */
+export function seasonPhrase(input: { rivals: Rival[]; alone: boolean }): string {
+  if (input.alone) return "Sos el único en la tabla.";
+  const tied = tiedWith(input.rivals);
+  if (tied) return `Empatás con ${tied}.`;
+  const [first, second] = input.rivals.filter((r) => r.gap > 0);
+  if (!first) return "Vas primero.";
+  return `Estás a ${first.gap} de ${first.name}${second ? ` y a ${second.gap} de ${second.name}` : ""}.`;
+}
+
+/** Versión de una línea para las temporadas que no son la principal: "A 24 de Juli". */
+export function compactPhrase(rivals: Rival[], alone: boolean): string {
+  if (alone) return "Sos el único en la tabla";
+  const tied = tiedWith(rivals);
+  if (tied) return `Empatás con ${tied}`;
+  const next = rivals.find((r) => r.gap > 0);
+  return next ? `A ${next.gap} de ${next.name}` : "Vas primero";
+}
+
+/** Por qué no competís en una temporada en juego. `null`: competís. Sin fila todavía, el próximo recálculo te suma. */
+export function outsideOf(member: { leftAt: Date | null; disqualifiedAt: Date | null } | undefined, hasRow: boolean): Outside | null {
+  if (member?.disqualifiedAt) return "disqualified";
+  if (member?.leftAt) return "left";
+  return hasRow ? null : "pending";
+}
+
+export type MaskedInput = {
+  mode: "chase" | "hidden";
+  /** Quien tenés arriba. Solo en `chase`. */
+  above: { name: string; gap: number } | null;
+  weekDays: number;
+  goal: number;
+  /** Nadie más en la tabla. */
+  alone: boolean;
 };
 
-/** Posición de `userId` en el ranking de una temporada, o null si no participa. */
-export function summarizeStanding(rows: StandingRow[], userId: string): StandingSummary | null {
-  const me = rows.find((r) => r.userId === userId);
-  if (!me) return null;
-  const top = rows.reduce((max, r) => Math.max(max, r.points), 0);
-  let leadOverNext: number | null = null;
-  if (me.rank === 1) {
-    const next = rows.filter((r) => r.userId !== userId).reduce<number | null>((max, r) => (max === null || r.points > max ? r.points : max), null);
-    leadOverNext = next === null ? null : me.points - next;
-  }
-  return { rank: me.rank, points: me.points, members: rows.length, gapToFirst: Math.max(0, top - me.points), leadOverNext };
+const daysOf = (o: MaskedInput) => `${o.weekDays} de ${o.goal} ${o.goal === 1 ? "día" : "días"} esta semana`;
+
+/** La frase de una temporada con puntos tapados. Dice lo que ya pasó, y de los demás solo la distancia con el de arriba. */
+export function maskedPhrase(o: MaskedInput): string {
+  if (o.mode === "hidden") return o.weekDays >= o.goal ? "Ya cumpliste tu semana." : `Llevás ${daysOf(o)}.`;
+  if (!o.above) return o.alone ? "Sos el único en la tabla." : "Vas primero.";
+  return o.above.gap === 0 ? `Empatás con ${o.above.name}.` : `Estás a ${o.above.gap} de ${o.above.name}.`;
 }
 
-/** Texto corto de la tarjeta de posición: "a 15 del #1", "15 de ventaja", "empatado en el #1". */
-export function standingHint(s: StandingSummary): string {
-  if (s.rank === 1) {
-    if (s.leadOverNext === null) return "Sos el único en la tabla";
-    if (s.leadOverNext === 0) return "Empatado en el #1";
-    return `${s.leadOverNext} pts de ventaja`;
-  }
-  return s.gapToFirst === 0 ? "Empatado en el #1" : `a ${s.gapToFirst} del #1`;
+/** Una línea, para las temporadas que no son la principal. */
+export function maskedShortPhrase(o: MaskedInput): string {
+  if (o.mode === "hidden") return o.weekDays >= o.goal ? "Semana cumplida" : daysOf(o);
+  if (!o.above) return o.alone ? "Sos el único en la tabla" : "Vas primero";
+  return o.above.gap === 0 ? `Empatás con ${o.above.name}` : `A ${o.above.gap} de ${o.above.name}`;
 }

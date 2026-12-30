@@ -5,6 +5,7 @@
  */
 import { createHash } from "node:crypto";
 import { prisma } from "@/src/lib/db";
+import { personName } from "@/src/lib/person";
 import { levenshteinWithin1, normalize } from "@/src/features/exercises/search";
 import type { ExerciseSource } from "@prisma/client";
 import type { Equipment, MeasureType } from "@/src/features/exercises/types";
@@ -14,7 +15,7 @@ export type CurationExercise = {
   name: string;
   nameEn: string | null;
   createdByUserId: string;
-  creatorName: string | null;
+  creatorName: string;
   source: ExerciseSource;
   equipment: Equipment;
   measureType: MeasureType;
@@ -37,7 +38,7 @@ export type CurationGroup = {
   /** Más usados primero. */
   members: CurationExercise[];
   names: string[];
-  creators: { id: string; name: string | null }[];
+  creators: { id: string; name: string }[];
   aiCount: number;
   usage: { users: number; routines: number; workouts: number };
   /** `resurfaced`: estaba ignorado y ahora lo usan más usuarios. */
@@ -181,7 +182,7 @@ export async function loadCurationExercises(): Promise<CurationExercise[]> {
       tracksWeight: true,
       curationStatus: true,
       curationIgnoredUsers: true,
-      createdBy: { select: { name: true } },
+      createdBy: { select: { id: true, name: true, deletedAt: true } },
       aliases: { select: { alias: true } },
       muscles: { select: { percentage: true, muscle: { select: { slug: true } } } },
       routines: { select: { routineId: true } },
@@ -193,7 +194,7 @@ export async function loadCurationExercises(): Promise<CurationExercise[]> {
     name: r.name,
     nameEn: r.nameEn,
     createdByUserId: r.createdByUserId!,
-    creatorName: r.createdBy?.name ?? null,
+    creatorName: personName(r.createdBy!),
     source: r.source,
     equipment: r.equipment,
     measureType: r.measureType,

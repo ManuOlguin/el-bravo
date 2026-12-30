@@ -1,17 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <!-- Ícono de El Bravo. Fondo a sangre + círculo dentro de la zona segura (r ≤ 40 %) para la versión maskable. -->
-  <defs>
-    <linearGradient id="lime" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#8ac617"/>
-      <stop offset="1" stop-color="#3d6b0b"/>
-    </linearGradient>
-  </defs>
-  <rect width="512" height="512" fill="#0a0a0a"/>
-  <circle cx="256" cy="256" r="196" fill="url(#lime)"/>
-  <g fill="#0b1500" fill-rule="evenodd" transform="translate(-4 0)">
-    <path d="M150 181H245V215H186V239H236V273H186V297H245V331H150Z"/>
-    <path d="M262 181H325C350 181 365 196 365 218C365 233 358 244 347 250C362 256 371 269 371 286C371 312 353 331 325 331H262Z
-             M298 213V240H320C328 240 333 235 333 226.5C333 218 328 213 320 213Z
-             M298 268V299H323C332 299 337 293 337 283.5C337 274 332 268 323 268Z"/>
-  </g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512"><defs><linearGradient id="k" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#cdfb5c"/><stop offset="1" stop-color="#9fdc22"/></linearGradient></defs><rect x="8" y="30" width="496" height="474" rx="136" fill="#587f12"/><rect x="8" y="8" width="496" height="470" rx="136" fill="url(#k)"/><g transform="translate(99.176 89.549) scale(3.37255)"><path d="M19 14C20.5 30 22.5 46 28 58C32.5 68 40 77 50 77C61 77 72 68 74 53" fill="none" stroke="#13210a" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/><circle cx="50" cy="42" r="13" fill="#13210a"/></g></svg>

@@ -57,7 +57,11 @@ export const seasonInputSchema = z
     endDate: localDate("fin"),
     weeklyGoal: int(1, 7, "Objetivo semanal"),
     minDailyMinutes: int(5, 180, "Minutos mínimos por día").default(20),
-    resultsReveal: z.enum(["auto", "manual"]).default("auto"),
+    // Sin `.default` a propósito: al editar, lo que falta no se toca.
+    pointsVisibility: z.enum(["all", "chase", "hidden"], { error: "Elegí quién ve los puntos" }).optional(),
+    showAwards: z.boolean().optional(),
+    showAwardPoints: z.boolean().optional(),
+    showAwardLeaders: z.boolean().optional(),
     categories: z
       .array(seasonCategoryInputSchema)
       .min(1, { error: "Elegí al menos un tipo de actividad", abort: true })

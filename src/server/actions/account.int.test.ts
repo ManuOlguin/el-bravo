@@ -20,7 +20,9 @@ import {
   changePasswordAction,
   logoutEverywhereAction,
   updateProfileAction,
+  updateWeeklyGoalAction,
 } from "./account";
+import { closeAccount, deletedEmail } from "@/src/server/account/delete/identity";
 import { getSession } from "@/src/server/auth/dal";
 import { SESSION_COOKIE } from "@/src/server/auth/session";
 import { hashPassword } from "@/src/server/account/passwords";
@@ -49,6 +51,19 @@ describe("account actions", () => {
   });
 
   describe("registerAction", () => {
+    it("toma la zona del teléfono, y una inválida no frena el registro", async () => {
+      const zoneAfter = async (email: string, timezone?: string) => {
+        const r = await registerAction(null, form({ name: "Ana", email, password: "password123", ...(timezone ? { timezone } : {}) }));
+        expect(r.ok).toBe(true);
+        const u = await prisma.user.findUniqueOrThrow({ where: { email } });
+        return [u.timezone, u.timezoneSource];
+      };
+      expect(await zoneAfter("a@test.com", "Europe/Madrid")).toEqual(["Europe/Madrid", "device"]);
+      expect(await zoneAfter("b@test.com", "America/Buenos_Aires")).toEqual(["America/Argentina/Buenos_Aires", "device"]);
+      expect(await zoneAfter("c@test.com", "Marte/Olympus")).toEqual(["America/Argentina/Buenos_Aires", null]);
+      expect(await zoneAfter("d@test.com")).toEqual(["America/Argentina/Buenos_Aires", null]);
+    });
+
     it("valida email, nombre y contraseña con errores por campo", async () => {
       const r = await registerAction(null, form({ name: "A", email: "no-es-email", password: "corta" }));
       expect(r.ok).toBe(false);
@@ -73,6 +88,17 @@ describe("account actions", () => {
       await makeUser();
       const r = await registerAction(null, form({ name: "Ana", email: "ANA@test.com", password: "password123" }));
       expect(r).toMatchObject({ ok: false, error: "Ya hay una cuenta con ese email." });
+    });
+
+    it("no deja ocupar el correo interno de una cuenta borrada, y esa persona puede borrar la suya", async () => {
+      const ana = await makeUser();
+      for (const email of [deletedEmail(ana.id), deletedEmail(ana.id).toUpperCase(), " otra@ElBravo.Invalid "]) {
+        const r = await registerAction(null, form({ name: "Intruso", email, password: "password123" }));
+        expect(r).toMatchObject({ ok: false, fieldErrors: { email: ["Ingresá un email válido."] } });
+      }
+      expect(await prisma.user.count()).toBe(1);
+      await closeAccount(ana.id, new Date());
+      expect(await prisma.user.findUniqueOrThrow({ where: { id: ana.id } })).toMatchObject({ email: deletedEmail(ana.id), isActive: false });
     });
 
     it("no acepta un next externo", async () => {
@@ -182,6 +208,28 @@ describe("account actions", () => {
       expect((await loginAction(null, form({ email: "ana@test.com", password: "nueva-clave-1" }))).ok).toBe(true);
     });
 
+    it("5 intentos fallidos bloquean la cuenta aunque la sexta sea la correcta, y solo esa cuenta", async () => {
+      const u = await loggedIn();
+      const change = (currentPassword: string, newPassword = "nueva-clave-1") => changePasswordAction({ currentPassword, newPassword });
+      for (let i = 0; i < 5; i++) expect(await change("incorrecta")).toMatchObject({ ok: false, error: "La contraseña actual no es correcta." });
+      expect(await change("password123")).toEqual({ ok: false, error: "Demasiados intentos. Probá de nuevo en 15 minutos." });
+      expect((await prisma.user.findUniqueOrThrow({ where: { id: u.id } })).tokenVersion).toBe(0);
+
+      const other = await prisma.user.create({ data: { email: "otra@test.com", passwordHash: await hashPassword("password123"), name: "Otra" } });
+      cookieJar.clear();
+      await loginAction(null, form({ email: other.email, password: "password123" }));
+      expect((await change("password123")).ok).toBe(true);
+    });
+
+    it("acertar borra los intentos: se puede cambiar otra vez", async () => {
+      await loggedIn();
+      const wrong = () => changePasswordAction({ currentPassword: "incorrecta", newPassword: "nueva-clave-9" });
+      for (let i = 0; i < 4; i++) await wrong();
+      expect((await changePasswordAction({ currentPassword: "password123", newPassword: "nueva-clave-1" })).ok).toBe(true);
+      for (let i = 0; i < 4; i++) expect(await wrong()).toMatchObject({ error: "La contraseña actual no es correcta." });
+      expect((await changePasswordAction({ currentPassword: "nueva-clave-1", newPassword: "nueva-clave-2" })).ok).toBe(true);
+    });
+
     it("sin sesión responde que hay que iniciar sesión", async () => {
       expect(await changePasswordAction({ currentPassword: "x", newPassword: "nueva-clave-1" })).toMatchObject({
         ok: false,
@@ -254,10 +302,47 @@ describe("account actions", () => {
       }
     });
 
-    it("si cambia el objetivo semanal recalcula insignias", async () => {
+    it("la primera elección vale enseguida y recalcula insignias", async () => {
       const u = await loggedIn();
       expect((await updateProfileAction({ ...base, weeklyGoal: 5 })).ok).toBe(true);
       expect(recomputeUserBadges).toHaveBeenCalledWith(u.id);
+    });
+
+    it("también desde la hoja del objetivo", async () => {
+      const u = await loggedIn();
+      expect(await updateWeeklyGoalAction(5)).toMatchObject({ ok: true, data: { current: 5, pending: null } });
+      expect(recomputeUserBadges).toHaveBeenCalledWith(u.id);
+    });
+
+    it("con historial, el objetivo nuevo queda para el lunes y no recalcula insignias", async () => {
+      const u = await loggedIn();
+      await prisma.userWeeklyGoal.create({ data: { userId: u.id, effectiveFrom: "1970-01-05", goal: 3 } });
+      expect(await updateWeeklyGoalAction(4)).toEqual({
+        ok: true, data: { current: 3, pending: 4 }, message: "Desde el lunes: 4 días por semana",
+      });
+      expect(await updateWeeklyGoalAction(3)).toEqual({
+        ok: true, data: { current: 3, pending: null }, message: "Seguís con 3 días por semana",
+      });
+      expect(recomputeUserBadges).not.toHaveBeenCalled();
+      expect((await updateWeeklyGoalAction(0)).ok).toBe(false);
+    });
+
+    it("guardar el perfil sin tocar el objetivo no crea historial", async () => {
+      const u = await loggedIn();
+      expect((await updateProfileAction(base)).ok).toBe(true);
+      expect(await prisma.userWeeklyGoal.count({ where: { userId: u.id } })).toBe(0);
+    });
+
+    it("la zona queda como elegida a mano solo si cambió", async () => {
+      const u = await loggedIn();
+      const zone = async () => prisma.user.findUniqueOrThrow({ where: { id: u.id }, select: { timezone: true, timezoneSource: true } });
+      const same = { ...base, timezone: "America/Argentina/Buenos_Aires" };
+      await updateProfileAction(same);
+      expect(await zone()).toEqual({ timezone: "America/Argentina/Buenos_Aires", timezoneSource: null });
+      await updateProfileAction({ ...base, timezone: "Europe/Madrid" });
+      expect(await zone()).toEqual({ timezone: "Europe/Madrid", timezoneSource: "manual" });
+      await updateProfileAction({ ...base, timezone: "America/Buenos_Aires" });
+      expect(await zone()).toEqual({ timezone: "America/Argentina/Buenos_Aires", timezoneSource: "manual" });
     });
   });
 });

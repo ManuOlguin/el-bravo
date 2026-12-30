@@ -20,10 +20,11 @@ function act(
   };
 }
 
-const ctx = (activities: MetricActivity[], weeklyGoal = 3) => ({
+const ctx = (activities: MetricActivity[], goal = 3, countsDaysFrom: string | null = null) => ({
   activities,
   timezone: TZ,
-  weeklyGoal,
+  goals: [{ effectiveFrom: "1970-01-05", goal }],
+  countsDaysFrom,
   now: new Date("2026-12-31T12:00:00Z"),
 });
 
@@ -55,6 +56,17 @@ describe("computeMetric", () => {
 
     it("devuelve la MEJOR racha histórica, no la actual", () => {
       expect(computeMetric("best_goal_streak", {}, ctx(weeks([2, 2, 0, 2, 2, 2]), 2))).toBe(3);
+    });
+
+    it("doble turno: cumple antes del corte y no después", () => {
+      const acts = ["2026-09-07", "2026-09-14"].flatMap((d) => [act(d, "08:00"), act(d, "19:00")]);
+      expect(computeMetric("best_goal_streak", {}, ctx(acts, 2))).toBe(2);
+      expect(computeMetric("best_goal_streak", {}, ctx(acts, 2, "2026-09-14"))).toBe(1);
+    });
+
+    it("subir el objetivo no borra la racha ganada con el anterior", () => {
+      const goals = [{ effectiveFrom: "1970-01-05", goal: 2 }, { effectiveFrom: "2026-09-21", goal: 6 }];
+      expect(computeMetric("best_goal_streak", {}, { ...ctx(weeks([2, 2, 2])), goals })).toBe(2);
     });
 
     it("una semana bajo el objetivo corta la racha", () => {
@@ -102,6 +114,11 @@ describe("computeMetric", () => {
       const a = act("2026-10-01", "18:00", { sets: [set(true, [{ groupKey: "legs", percentage: 100 }])] });
       expect(computeMetric("muscle_sets", {}, ctx([a]))).toBe(0);
     });
+  });
+
+  it("todas las 'Otra' cuentan como un solo tipo", () => {
+    const acts = [act("2026-10-01", "18:00", { categorySlug: "other" }), act("2026-10-02", "18:00", { categorySlug: "other" })];
+    expect(computeMetric("distinct_categories", {}, ctx(acts))).toBe(1);
   });
 
   it("distinct_categories cuenta categorías distintas", () => {

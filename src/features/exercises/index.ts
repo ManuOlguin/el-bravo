@@ -1,8 +1,11 @@
 // API pública del catálogo de ejercicios (contrato 00-roadmap §5.7).
 export { ExercisePicker } from "./ExercisePicker";
 export type { ExercisePickerProps } from "./ExercisePicker";
+export { pickedToast } from "./picker-text";
 export { ExerciseInfoButton } from "./ExerciseInfoButton";
+export { ExerciseInfoBody, ExerciseInfoSheet, ExerciseNameButton } from "./ExerciseInfoSheet";
 export { CreateExerciseSheet } from "./CreateExerciseSheet";
+export { MainMuscleField } from "./MainMuscleField";
 export { MuscleShareEditor } from "./MuscleShareEditor";
 export type { MuscleShare } from "./MuscleShareEditor";
 export { ExerciseRow } from "./ExerciseRow";

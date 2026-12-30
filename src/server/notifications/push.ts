@@ -119,7 +119,7 @@ export async function sendPushFor(
       title: `${r.icon} ${r.title}`,
       ...(r.body ? { body: r.body } : {}),
       icon: "/icons/icon-192.png",
-      badge: "/icons/icon-192.png",
+      badge: "/icons/badge-96.png",
       ...(media ? { image: media.thumbUrl ?? media.url } : {}),
       // Las reacciones a un mismo entrenamiento se reemplazan en la bandeja del sistema.
       tag: row.type === "reaction_received" && row.activityId ? `reaction:${row.activityId}` : row.id,

@@ -1,40 +1,31 @@
 "use client";
 import { useState } from "react";
-import { cn, ProgressBar, Sheet } from "@/src/components/ui";
-import { DEFAULT_TZ, formatDate } from "@/src/lib/time";
+import { coverClass, type CoverColor } from "@/src/components/game";
+import { cn, Sheet } from "@/src/components/ui";
+import { DEFAULT_TZ } from "@/src/lib/time";
 import type { UserBadgeView } from "@/src/server/badges/types";
+import { BadgeDetail, BadgePips } from "./BadgeDetail";
 import { BadgeIcon } from "./BadgeIcon";
-import { levelToneClass, progressLabel, ringFraction, romanLevel } from "./levels";
+import { levelToneClass, progressLabel, romanLevel } from "./levels";
+import "./badges.css";
 
-const R = 28;
-const CIRCUMFERENCE = 2 * Math.PI * R;
+const COLORS: Record<string, CoverColor> = { dumbbell: "olive", clock: "petrol", leg: "leaf", compass: "sage" };
 
-/** Círculo de 64 px con el ícono y un anillo de progreso hacia el próximo umbral. */
+/** El escudo de una insignia: naranja la constancia, verde lo que entrenaste, gris lo que falta. */
 export function BadgeMedallion({ badge, size = 64 }: { badge: Pick<UserBadgeView, "iconKey" | "level" | "progress" | "nextThreshold">; size?: number }) {
-  const locked = badge.level <= 0;
-  const fraction = ringFraction(badge);
-  const tone = levelToneClass(badge.level);
   return (
-    <span className={cn("relative grid shrink-0 place-items-center", locked && "opacity-50")} style={{ width: size, height: size }}>
-      <svg viewBox="0 0 64 64" width={size} height={size} className="absolute inset-0 -rotate-90" aria-hidden="true">
-        <circle cx="32" cy="32" r={R} fill="none" strokeWidth="4" className="stroke-surface-3" />
-        {fraction > 0 && (
-          <circle
-            cx="32"
-            cy="32"
-            r={R}
-            fill="none"
-            strokeWidth="4"
-            strokeLinecap="round"
-            stroke="currentColor"
-            strokeDasharray={`${fraction * CIRCUMFERENCE} ${CIRCUMFERENCE}`}
-            className={cn("transition-[stroke-dasharray] duration-500", locked ? "text-fg-muted" : tone)}
-          />
-        )}
+    <span
+      aria-hidden
+      className={cn(coverClass[COLORS[badge.iconKey ?? ""] ?? "emerald"], "badge-shield bg-none!")}
+      data-streak={badge.iconKey === "bolt" || undefined}
+      data-missing={badge.level <= 0 || undefined}
+      style={{ width: size, height: size }}
+    >
+      <svg viewBox="0 0 100 100" className="absolute inset-0 size-full">
+        <path className="badge-shield-edge" d="M50 8 86 20v28c0 23-15 37-36 45C29 85 14 71 14 48V20z" />
+        <path className="badge-shield-face" d="M50 18 77 27v21c0 17-10 28-27 35-17-7-27-18-27-35V27z" />
       </svg>
-      <span className={cn("grid place-items-center rounded-full bg-surface-2", locked ? "text-fg-muted" : tone)} style={{ width: size - 16, height: size - 16 }}>
-        <BadgeIcon iconKey={badge.iconKey} size={Math.round(size * 0.42)} />
-      </span>
+      <BadgeIcon iconKey={badge.iconKey} size={Math.round(size * 0.44)} className="relative" />
     </span>
   );
 }
@@ -57,67 +48,16 @@ export function BadgeCard({ badge, timezone = DEFAULT_TZ }: { badge: UserBadgeVi
       <button
         type="button"
         onClick={() => setOpen(true)}
-        aria-label={`${badge.name}${locked ? ", bloqueada" : `, nivel ${badge.level}`}`}
-        className={cn(
-          "flex w-full min-w-0 flex-col items-center gap-2 rounded-card px-1 py-2 text-center",
-          "transition-[transform,background-color] duration-100 hover:bg-surface-2 active:scale-95",
-          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-        )}
+        aria-label={`${badge.name}${locked ? ", todavía no" : `, nivel ${badge.level}`}`}
+        className="flex w-full min-w-0 flex-col items-center gap-1 rounded-key py-1 text-center active:bg-fg/10"
       >
-        <BadgeMedallion badge={badge} />
-        <span className="w-full min-w-0">
-          <span className="line-clamp-2 break-words hyphens-auto text-xs font-semibold leading-tight">{badge.name}</span>
-          {locked ? (
-            <span className="mt-0.5 block text-[11px] text-fg-subtle">Bloqueada</span>
-          ) : (
-            <span className={cn("mt-0.5 block text-xs font-extrabold", levelToneClass(badge.level))}>{romanLevel(badge.level)}</span>
-          )}
-          <span className="block text-[11px] tabular-nums text-fg-subtle">{progressLabel(badge)}</span>
-        </span>
+        <BadgeMedallion badge={badge} size={68} />
+        <span className="w-full text-ui-xs font-semibold break-words">{badge.name}</span>
+        <BadgePips level={badge.level} max={badge.maxLevel} />
+        <span className="text-ui-xs text-on-tone">{progressLabel(badge)}</span>
       </button>
-
       <Sheet open={open} onClose={() => setOpen(false)} title={badge.name}>
-        <div className="space-y-4">
-          <div className="flex items-center gap-4">
-            <BadgeMedallion badge={badge} size={72} />
-            <div className="min-w-0 space-y-1">
-              <p className="text-sm text-fg-muted">{badge.description}</p>
-              <p className="text-sm font-semibold">
-                {locked ? "Bloqueada" : <BadgeTitle name="Nivel" level={badge.level} />}
-                {badge.maxLevel > 0 && <span className="font-normal text-fg-subtle"> de {romanLevel(badge.maxLevel)}</span>}
-              </p>
-            </div>
-          </div>
-
-          <ProgressBar
-            value={ringFraction(badge)}
-            tone={badge.level >= 3 ? "gold" : "primary"}
-            label={badge.nextThreshold === null ? "Nivel máximo alcanzado" : `Progreso: ${progressLabel(badge)}`}
-          />
-
-          {badge.levels && badge.levels.length > 0 && (
-            <ol className="divide-y divide-border rounded-card border border-border">
-              {badge.levels.map((l) => {
-                const reached = badge.level >= l.level;
-                return (
-                  <li key={l.level} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
-                    <span className={cn("font-bold", reached ? levelToneClass(l.level) : "text-fg-subtle")}>
-                      Nivel {romanLevel(l.level)}
-                    </span>
-                    <span className={cn("tabular-nums", reached ? "text-fg" : "text-fg-muted")}>
-                      {l.threshold}
-                      {reached && <span className="ml-2 text-success" aria-label="logrado">✓</span>}
-                    </span>
-                  </li>
-                );
-              })}
-            </ol>
-          )}
-
-          {badge.achievedAt && (
-            <p className="text-xs text-fg-subtle">Nivel actual logrado el {formatDate(badge.achievedAt, timezone, "long")}.</p>
-          )}
-        </div>
+        <BadgeDetail badge={badge} own tz={timezone} />
       </Sheet>
     </>
   );

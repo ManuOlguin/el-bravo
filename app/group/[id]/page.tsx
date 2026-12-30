@@ -1,17 +1,16 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { Card } from "@/src/components/ui";
-import { localDateOf } from "@/src/lib/time";
+import { Suspense } from "react";
+import { Skeleton } from "@/src/components/ui";
 import { AuthError, requirePageUser } from "@/src/server/auth/dal";
-import { getGroupPageData } from "@/src/features/group/data";
-import { GroupHeader } from "@/src/features/group/GroupHeader";
-import { SeasonHero } from "@/src/features/group/SeasonHero";
-import { MyWeekCard } from "@/src/features/group/MyWeekCard";
-import { Leaderboard } from "@/src/features/group/Leaderboard";
-import { ActivityFeed } from "@/src/features/group/ActivityFeed";
-import { PastSeasons } from "@/src/features/group/PastSeasons";
-import { MembersList } from "@/src/features/group/MembersList";
-import { GroupActionsMenu } from "@/src/features/group/GroupActionsMenu";
+import { canInvite, isGroupOwner } from "@/src/server/groups/permissions";
+import { GroupActivity } from "@/src/features/group/GroupActivity";
+import { GroupTop } from "@/src/features/group/GroupTop";
+import { getGroupPageData } from "@/src/features/group/page-data";
+import { editableSeasons } from "@/src/features/group/panel-state";
+import { PastSeasonsSection } from "@/src/features/group/PastSeasonsSection";
+import { SeasonPanel } from "@/src/features/group/SeasonPanel";
+import { AwardsAtStake } from "@/src/features/season/AwardsAtStake";
 
 export const metadata: Metadata = { title: "Grupo" };
 
@@ -27,53 +26,40 @@ export default async function GroupPage({ params }: { params: Promise<{ id: stri
     throw e;
   }
 
-  const { group, current, upcoming, standings, viewer } = data;
-  const isAdmin = viewer.role === "admin";
-  const today = localDateOf(new Date(), group.timezone);
-  const me = standings.find((s) => s.userId === viewer.id) ?? null;
-  const showLeaderboard = !!current && (current.status === "active" || standings.length > 0);
+  const { group, viewer, current, upcoming, published, past, feed, today, board, average, categoryNames, myWeek, openedBy } = data;
+  const active = current?.status === "active" ? current : null;
 
-  // Mobile: una columna en el orden del plan (los wrappers son `contents` y manda `order-*`).
-  // Desde md: ranking + semana a la izquierda, feed a la derecha.
+  // En el teléfono: temporada, actividad, anteriores (los envoltorios son `contents` y manda `order-*`).
+  // Desde md, la temporada y las anteriores a la izquierda.
   return (
-    <div className="flex flex-col gap-4">
-      <GroupHeader group={group} isAdmin={isAdmin} />
-      {group.description && <p className="-mt-2 text-sm text-fg-muted">{group.description}</p>}
-      <SeasonHero groupId={group.id} current={current} upcoming={upcoming} me={me} today={today} isAdmin={isAdmin} />
-
-      <div className="flex flex-col gap-4 md:grid md:grid-cols-2 md:items-start">
-        <div className="contents md:flex md:flex-col md:gap-4">
-          {data.myWeek && (
-            <div className="order-1">
-              <MyWeekCard week={data.myWeek} today={today} />
-            </div>
-          )}
-          {showLeaderboard && current && (
-            <div className="order-2">
-              <Leaderboard
-                season={current}
-                standings={standings}
-                viewerId={viewer.id}
-                title={current.status === "active" ? "Ranking" : "Ranking final (vista previa)"}
-                limit={10}
-                moreHref={`/group/${group.id}/season/${current.id}`}
-              />
-            </div>
-          )}
-          <div className="order-4">
-            <PastSeasons groupId={group.id} seasons={data.past} />
+    <>
+      <GroupTop group={group} viewerId={viewer.id} seasons={{ active, editable: editableSeasons(current, upcoming, isGroupOwner(group, viewer.id)), hasCurrent: !!active }} />
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:items-start">
+        <div className="contents md:grid md:grid-cols-1 md:gap-4">
+          <SeasonPanel {...{ group, viewer, today, current, upcoming, published, board, average, categoryNames, myWeek }} />
+          {active?.showAwards && active.awards.length ? (
+            <Suspense fallback={<Skeleton className="h-40" />}>
+              <AwardsAtStake season={active} people={board?.rows ?? []} />
+            </Suspense>
+          ) : null}
+          <div className="order-2 empty:hidden md:order-none">
+            <PastSeasonsSection groupId={group.id} seasons={published ? past.filter((s) => s.id !== published.id) : past} />
           </div>
-          <div className="order-5">
-            <MembersList groupId={group.id} members={group.members} viewerId={viewer.id} isAdmin={isAdmin} />
-          </div>
-          <Card className="order-6">
-            <GroupActionsMenu groupId={group.id} groupName={group.name} isAdmin={isAdmin} memberCount={group.members.length} />
-          </Card>
         </div>
-        <div className="order-3 md:order-none">
-          <ActivityFeed groupId={group.id} initial={data.feed} viewer={{ id: user.id, name: user.name }} tz={user.timezone} />
+        <div className="order-1 md:order-none">
+          <GroupActivity
+            groupId={group.id}
+            groupName={group.name}
+            memberIds={group.members.map((m) => m.userId)}
+            initial={feed}
+            viewer={{ id: user.id, name: user.name }}
+            timezone={user.timezone}
+            canInvite={canInvite(group, { userId: viewer.id, role: viewer.role })}
+            isAdmin={viewer.role === "admin"}
+            openedBy={openedBy}
+          />
         </div>
       </div>
-    </div>
+    </>
   );
 }

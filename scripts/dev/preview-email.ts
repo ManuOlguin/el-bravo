@@ -17,7 +17,7 @@ if (kind === "digest") {
       weekLabel: "semana del 26 de octubre",
       workouts: 4,
       daysTrained: 3,
-      seasons: [{ seasonName: "Temporada Verano", groupName: "Los Bravos", rank: 2, points: 145, members: 6, href: "/group/g1/season/s1" }],
+      seasons: [{ seasonName: "Temporada Verano", groupName: "Los Bravos", rank: 2, points: 145, members: 6, href: "/group/g1/season/s1", above: { name: "Nacho", gap: 110 } }],
       news: [
         renderNotification("first_workout_of_week", { actorName: "Lucio", groupName: "Los Bravos", groupId: "g1" }, "manu"),
         renderNotification("rank_overtaken", { actorName: "Leo", seasonName: "Temporada Verano", groupId: "g1", seasonId: "s1" }, "manu"),

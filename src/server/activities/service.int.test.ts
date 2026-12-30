@@ -75,6 +75,26 @@ describe("activity service", () => {
     await expect(createActivity(user.id, { ...input(cat.id, ex.id), routineId: r.id })).rejects.toThrow("FORBIDDEN");
   });
 
+  it("con la rutina ya borrada guarda igual, sin rutina ni enlaces, al crear y al editar", async () => {
+    const { user, cat, ex } = await fixtures();
+    const [exercise] = input(cat.id, ex.id).exercises;
+    const linked = {
+      ...input(cat.id, ex.id),
+      routineId: "ya-no-existe",
+      exercises: [{ ...exercise, routineExerciseId: "x", sets: exercise.sets.map((s) => ({ ...s, routineSetId: "y" })) }],
+    };
+    const { activityId } = await createActivity(user.id, linked);
+    const read = () =>
+      prisma.activity.findUniqueOrThrow({
+        where: { id: activityId },
+        select: { routineId: true, exercises: { select: { routineExerciseId: true, sets: { select: { routineSetId: true } } } } },
+      });
+    const expected = { routineId: null, exercises: [{ routineExerciseId: null, sets: [{ routineSetId: null }, { routineSetId: null }] }] };
+    expect(await read()).toEqual(expected);
+    await updateActivity(user.id, activityId, linked);
+    expect(await read()).toEqual(expected);
+  });
+
   it("edita reemplazando ejercicios y pasa before/after a los efectos", async () => {
     const { user, cat, ex } = await fixtures();
     const { activityId } = await createActivity(user.id, input(cat.id, ex.id));
@@ -121,5 +141,37 @@ describe("activity service", () => {
     const set = { kind: "failure" as const, reps: 8, durationSeconds: null, weightKg: 80, restSeconds: null, completed: true, drops: [{ reps: 6, durationSeconds: null, weightKg: 60 }] };
     const { activityId } = await createActivity(user.id, { ...input(cat.id, ex.id), exercises: [{ exerciseId: ex.id, notes: null, sets: [set] }] });
     expect((await getActivityForEdit(user.id, activityId)).exercises[0].sets[0].drops).toEqual([]);
+  });
+
+  describe("nombre de 'Otra' (R6)", () => {
+    const make = async () => {
+      const f = await fixtures();
+      const otherCat = await prisma.activityCategory.create({ data: { slug: "other", name: "Otra" } });
+      const base = { ...input(otherCat.id, f.ex.id), exercises: [] };
+      return { ...f, otherCat, base };
+    };
+    const nameOf = async (id: string) => (await prisma.activity.findUniqueOrThrow({ where: { id } })).customCategoryName;
+
+    it("lo exige con 'Otra' y no guarda nada si falta", async () => {
+      const { user, base } = await make();
+      await expect(createActivity(user.id, base)).rejects.toThrow("Escribí qué hiciste.");
+      await expect(createActivity(user.id, { ...base, customCategoryName: "   " })).rejects.toThrow("Escribí qué hiciste.");
+      expect(await prisma.activity.count()).toBe(0);
+    });
+
+    it("lo guarda, vuelve en la edición y se ve en el historial", async () => {
+      const { user, base } = await make();
+      const { activityId } = await createActivity(user.id, { ...base, customCategoryName: " Pádel " });
+      expect((await getActivityForEdit(user.id, activityId)).customCategoryName).toBe("Pádel");
+      expect((await getWorkoutHistory(user.id)).items[0].categoryName).toBe("Pádel");
+    });
+
+    it("lo vacía al editar a otra categoría, y lo ignora si no es 'Otra'", async () => {
+      const { user, cat, base } = await make();
+      const { activityId } = await createActivity(user.id, { ...base, customCategoryName: "Pádel" });
+      await updateActivity(user.id, activityId, { ...base, activityCategoryId: cat.id, customCategoryName: "Pádel" });
+      expect(await nameOf(activityId)).toBeNull();
+      await expect(updateActivity(user.id, activityId, base)).rejects.toThrow("Escribí qué hiciste.");
+    });
   });
 });

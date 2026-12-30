@@ -9,10 +9,14 @@
  *   pisarse con los demás.
  * - "Bravos E2E": grupo con una temporada activa (empezó el lunes de hace 2 semanas) y entrenamientos
  *   de Ana/Beto/Caro en las semanas pasadas, para que home, grupo, perfil y stats tengan datos.
+ *   También una temporada anterior, cerrada y publicada, que ganó Caro (`bravos.publishedSeasonId`).
  * - "Temporadas E2E": grupo sin temporadas ni entrenamientos (Sara admin, Nico miembro): el spec de
  *   temporadas crea la suya y verifica los puntos exactos.
+ * - Flor: sin grupos; sus entrenamientos los escribe cada spec de Stats (`stats-weeks.ts`).
  * - "Social E2E": grupo sin entrenamientos (para "fue el primero en arrancar la semana").
+ * - Iris: sin grupos ni entrenamientos, con su objetivo en el historial.
  * - Una rutina para Ana.
+ * - Wanda, Walter y Wilma (WF-2): entrenar, pausar, copiar rutinas y notas. Nadie más los usa.
  * - Una rutina PRIVADA de Vale con un ejercicio propio (el E2E de rutinas públicas la publica y Juli la copia).
  */
 import { randomBytes } from "node:crypto";
@@ -25,6 +29,7 @@ export const E2E_USERS = {
   ana: "Ana E2E",
   beto: "Beto E2E",
   caro: "Caro E2E",
+  flor: "Flor E2E",
   lucas: "Lucas E2E",
   rita: "Rita E2E",
   sofi: "Sofi E2E",
@@ -36,24 +41,29 @@ export const E2E_USERS = {
   juli: "Juli E2E",
   lock: "Lock E2E",
   pass: "Pass E2E",
+  iris: "Iris E2E",
+  wanda: "Wanda E2E",
+  walter: "Walter E2E",
+  wilma: "Wilma E2E",
 } as const;
 export type E2EUserKey = keyof typeof E2E_USERS;
 
 export type E2ECredentials = {
   users: Record<E2EUserKey, { id: string; email: string; name: string; password: string }>;
   groups: {
-    bravos: { id: string; seasonId: string };
+    bravos: { id: string; seasonId: string; publishedSeasonId: string };
     temporadas: { id: string };
     social: { id: string };
   };
-  routines: { anaPush: string; valeBack: string };
+  routines: { anaPush: string; valeBack: string; wandaPush: string; walterPull: string; wilmaCore: string };
 };
 
 async function main() {
   const { prisma } = await import("@/src/lib/db");
   const { hashPassword } = await import("@/src/server/account/passwords");
-  const { recomputeSeason } = await import("@/src/server/scoring/recompute");
+  const { finalizeSeason, recomputeSeason } = await import("@/src/server/scoring/recompute");
   const { recomputeUserBadges } = await import("@/src/server/badges");
+  const { GOAL_EPOCH } = await import("@/src/server/stats/goal");
   const { addDays, addWeeks, localDateOf, localDateToDbDate, weekKeyOfLocalDate, zonedToUtc } = await import("@/src/lib/time");
 
   const dbName = new URL(process.env.DATABASE_URL ?? "mysql://x/none").pathname.slice(1);
@@ -64,12 +74,14 @@ async function main() {
     const password = `e2e-${randomBytes(9).toString("base64url")}`;
     const email = `${key}@e2e.test`;
     const u = await prisma.user.create({
-      data: { email, name, passwordHash: await hashPassword(password), timezone: TZ, weeklyGoal: 3 },
+      data: { email, name, passwordHash: await hashPassword(password), timezone: TZ, weeklyGoal: 3, weeklyGoals: { create: { effectiveFrom: GOAL_EPOCH, goal: 3 } } },
       select: { id: true },
     });
     users[key] = { id: u.id, email, name, password };
   }
 
+  // La migración las crea apagadas y la siembra no las prende (en producción lo hace `add-new-categories`).
+  await prisma.activityCategory.updateMany({ where: { slug: { in: ["football", "other"] } }, data: { isActive: true } });
   const categories = await prisma.activityCategory.findMany({ where: { isActive: true }, select: { id: true, slug: true } });
   const cat = (slug: string) => {
     const c = categories.find((x) => x.slug === slug);
@@ -90,6 +102,7 @@ async function main() {
       description: "Grupo de los E2E.",
       timezone: TZ,
       createdBy: users.ana.id,
+      ownerId: users.ana.id,
       members: {
         create: [member(users.ana.id, "admin"), member(users.beto.id, "member"), member(users.caro.id, "member"), member(users.lucas.id, "member")],
       },
@@ -133,7 +146,34 @@ async function main() {
     });
   }
   await recomputeSeason(season.id);
-  for (const u of ["ana", "beto", "caro"] as const) await recomputeUserBadges(users[u].id);
+
+  // Temporada anterior del mismo grupo, cerrada y con los resultados publicados.
+  const pastStart = addWeeks(seasonStart, -6);
+  const pastEnd = addDays(pastStart, 27);
+  const past = await prisma.season.create({
+    data: {
+      groupId: bravos.id,
+      name: "Temporada anterior E2E",
+      startDate: localDateToDbDate(pastStart),
+      endDate: localDateToDbDate(pastEnd),
+      weeklyGoal: 3,
+      resultsReveal: "auto",
+      createdBy: users.ana.id,
+      categories: { create: categories.map((c) => ({ activityCategoryId: c.id, weight: 1 })) },
+      awards: { create: [{ awardType: "most_days", bonusPoints: 10 }] },
+      members: { create: [users.ana.id, users.beto.id, users.caro.id, users.lucas.id].map((userId) => ({ userId })) },
+    },
+  });
+  const pastPlan: [user: E2EUserKey, days: number][] = [["caro", 4], ["beto", 2], ["lucas", 1]];
+  for (const [u, days] of pastPlan) {
+    for (let d = 0; d < days; d++) {
+      await prisma.activity.create({
+        data: { userId: users[u].id, activityCategoryId: cat("running"), startedAt: zonedToUtc(addDays(pastStart, d), "18:00", TZ), durationMinutes: 45 },
+      });
+    }
+  }
+  await finalizeSeason(past.id, { publish: true, now: zonedToUtc(addDays(pastEnd, 1), "09:00", TZ) });
+  for (const u of ["ana", "beto", "caro", "lucas"] as const) await recomputeUserBadges(users[u].id);
 
   // Ana y Beto se siguen (amigos).
   await prisma.follow.createMany({
@@ -149,6 +189,7 @@ async function main() {
       name: "Temporadas E2E",
       timezone: TZ,
       createdBy: users.sara.id,
+      ownerId: users.sara.id,
       members: { create: [member(users.sara.id, "admin"), member(users.nico.id, "member")] },
     },
   });
@@ -159,6 +200,7 @@ async function main() {
       name: "Social E2E",
       timezone: TZ,
       createdBy: users.sofi.id,
+      ownerId: users.sofi.id,
       members: { create: [member(users.sofi.id, "admin"), member(users.tomi.id, "member")] },
     },
   });
@@ -215,10 +257,40 @@ async function main() {
     select: { id: true },
   });
 
+  // --- WF-2: Wanda entrena; sigue a Walter y Walter a ella (se ven los entrenamientos). Wilma no tiene relación con nadie. ---
+  const wfSets = (n: number, reps: number, kg: number) => ({ create: Array.from({ length: n }, (_, position) => ({ position, targetReps: reps, targetWeightKg: kg })) });
+  const wandaPush = await prisma.routine.create({
+    data: {
+      name: "Empuje WF2",
+      userId: users.wanda.id,
+      exercises: {
+        create: [
+          { exerciseId: bench.id, position: 0, restSeconds: 90, sets: wfSets(3, 8, 60) },
+          { exerciseId: squat.id, position: 1, restSeconds: 120, sets: wfSets(2, 10, 80) },
+        ],
+      },
+    },
+    select: { id: true },
+  });
+  const walterPull = await prisma.routine.create({
+    data: { name: "Tirón de Walter", userId: users.walter.id, visibility: "public", exercises: { create: [{ exerciseId: bench.id, position: 0, restSeconds: 90, sets: wfSets(3, 8, 60) }] } },
+    select: { id: true },
+  });
+  const wilmaCore = await prisma.routine.create({
+    data: { name: "Core de Wilma", userId: users.wilma.id, visibility: "public", exercises: { create: [{ exerciseId: squat.id, position: 0, sets: wfSets(2, 12, 40) }] } },
+    select: { id: true },
+  });
+  await prisma.follow.createMany({
+    data: [
+      { followerId: users.wanda.id, followingId: users.walter.id },
+      { followerId: users.walter.id, followingId: users.wanda.id },
+    ],
+  });
+
   const creds: E2ECredentials = {
     users,
-    groups: { bravos: { id: bravos.id, seasonId: season.id }, temporadas: { id: temporadas.id }, social: { id: social.id } },
-    routines: { anaPush: routine.id, valeBack: valeBack.id },
+    groups: { bravos: { id: bravos.id, seasonId: season.id, publishedSeasonId: past.id }, temporadas: { id: temporadas.id }, social: { id: social.id } },
+    routines: { anaPush: routine.id, valeBack: valeBack.id, wandaPush: wandaPush.id, walterPull: walterPull.id, wilmaCore: wilmaCore.id },
   };
   const out = path.join(__dirname, "..", ".auth", "credentials.json");
   mkdirSync(path.dirname(out), { recursive: true });

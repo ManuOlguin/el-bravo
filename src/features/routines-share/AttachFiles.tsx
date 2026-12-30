@@ -3,7 +3,6 @@
 import { useRef, useState } from "react";
 import { Button, IconButton, toast } from "@/src/components/ui";
 import { compressImageForAi } from "@/src/features/media/compress";
-import { CloseIcon } from "@/src/features/media/icons";
 import { acceptFor, checkSelection, checkTotalSize, formatBytes, isHeicName, type MediaKind } from "./attachments";
 import { extractTextFromFiles } from "./file-text";
 import { MAX_IMAGE_BYTES, MAX_TOTAL_BYTES } from "./import-limits";
@@ -81,36 +80,38 @@ export function AttachFiles({
   };
 
   const hint = aiEnabled
-    ? "Fotos o capturas (hasta 4), un PDF (hasta 10 páginas), Word, Excel o texto."
+    ? "Fotos (hasta 4), un PDF (hasta 10 páginas), Word, Excel o texto."
     : "Word (.docx), Excel (.xlsx) o texto (.txt, .csv) con la rutina en formato El Bravo.";
 
   return (
-    <div className="space-y-2">
+    <div className="grid grid-cols-1 gap-2">
       {files.length > 0 && (
         <>
-          <ul className="space-y-2" aria-label="Archivos adjuntos">
+          <ul className="grid grid-cols-1 gap-2" aria-label="Archivos adjuntos">
             {files.map((f) => (
-              <li key={f.id} className="flex items-center gap-3 rounded-xl bg-surface-2 px-3 py-2">
-                <span aria-hidden>{f.kind === "pdf" ? "📄" : "🖼️"}</span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-semibold">{f.name}</span>
-                  <span className="block text-xs text-fg-subtle">{formatBytes(f.blob.size)}</span>
+              <li key={f.id} className="flex items-center gap-[8px] rounded-[14px] bg-well pl-[14px]">
+                <span className="min-w-0 flex-1 py-2">
+                  <span className="block text-ui-sm font-bold [overflow-wrap:anywhere]">{f.name}</span>
+                  <span className="block text-ui-xs text-fg-muted">{formatBytes(f.blob.size)}</span>
                 </span>
-                <IconButton label={`Quitar ${f.name}`} disabled={disabled || preparing} onClick={() => onFilesChange(files.filter((x) => x.id !== f.id))}>
-                  <CloseIcon />
-                </IconButton>
+                <IconButton
+                  icon="close"
+                  label={`Quitar ${f.name}`}
+                  disabled={disabled || preparing}
+                  onClick={() => onFilesChange(files.filter((x) => x.id !== f.id))}
+                />
               </li>
             ))}
           </ul>
-          <p className="text-right text-xs text-fg-subtle">
+          <p className="text-right text-ui-xs text-on-tone">
             {formatBytes(total)} de {formatBytes(MAX_TOTAL_BYTES)}
           </p>
         </>
       )}
-      <Button variant="secondary" fullWidth pending={preparing} disabled={disabled} onClick={() => input.current?.click()}>
-        <span aria-hidden>📎</span> Adjuntar archivos
+      <Button variant="secondary" fullWidth icon="plus" pending={preparing} disabled={disabled} onClick={() => input.current?.click()}>
+        Adjuntar archivos
       </Button>
-      <p className="text-xs text-fg-subtle">{hint} Word, Excel y texto se leen en tu dispositivo: no se suben.</p>
+      <p className="text-ui-xs text-on-tone">{hint} Word, Excel y texto se leen en tu aparato: no se suben.</p>
       <input
         ref={input}
         type="file"

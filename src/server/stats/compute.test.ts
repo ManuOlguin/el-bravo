@@ -25,7 +25,12 @@ function act(date: LocalDate, opts: Partial<Omit<StatsActivity, "id" | "startedA
 /** `n` actividades en días distintos de la semana `w` (lunes, martes…). */
 const inWeek = (w: LocalDate, n: number, opts?: Parameters<typeof act>[1]) => Array.from({ length: n }, (_, i) => act(addDays(w, i), opts));
 
-const ctx = (weeklyGoal = 3) => ({ tz: AR, weeklyGoal, now: NOW });
+const ctx = (goal = 3, countsDaysFrom: string | null = null) => ({
+  tz: AR,
+  goals: [{ effectiveFrom: "1970-01-05", goal }],
+  countsDaysFrom,
+  now: NOW,
+});
 
 describe("activeWeeksStreak (semanas activas, bug N−1 de v1)", () => {
   it("4 semanas consecutivas con actividad, incluida la actual → 4", () => {
@@ -87,7 +92,7 @@ describe("rachas de objetivo semanal", () => {
   it("objetivo 3 con semanas [3, 3, 2 (actual, en curso)] → currentStreakWeeks 2", () => {
     const s = computeUserStats([...inWeek(week(2), 3), ...inWeek(week(1), 3), ...inWeek(W0, 2)], ctx(3));
     expect(s.currentStreakWeeks).toBe(2);
-    expect(s.thisWeek).toMatchObject({ weekKey: W0, workouts: 2, goal: 3 });
+    expect(s.thisWeek).toMatchObject({ weekKey: W0, workouts: 2, done: 2, goal: 3 });
   });
 
   it("si la actual ya cumple, suma a la racha", () => {
@@ -193,8 +198,8 @@ describe("récords personales y balance muscular", () => {
   });
 });
 
-describe("semanas activas y perfectas: actual, mejor y total", () => {
-  it("activas cuenta semanas con ≥ 1; perfectas, con el objetivo; cada una con su mejor racha", () => {
+describe("una sola racha (R1)", () => {
+  it("la racha es la de semanas cumplidas; la de semanas activas queda solo para la frase", () => {
     // Hace 6..4: activas y perfectas · hace 3: vacía · hace 2..0: activas, solo hace 1 perfecta.
     const s = computeUserStats(
       [
@@ -207,8 +212,38 @@ describe("semanas activas y perfectas: actual, mejor y total", () => {
       ],
       ctx(3)
     );
-    expect([s.activeWeeksStreak, s.bestActiveStreakWeeks, s.activeWeeks]).toEqual([3, 3, 6]);
+    expect(s.activeWeeksStreak).toBe(3);
     expect([s.currentStreakWeeks, s.bestStreakWeeks, s.perfectWeeks]).toEqual([1, 3, 4]);
+  });
+});
+
+describe("A4: la semana cuenta días desde el corte", () => {
+  const double = (date: LocalDate) => [act(date, { time: "08:00" }), act(date, { time: "19:00" })];
+
+  it("dos en un día antes del corte cumplen un objetivo de 2; después, no", () => {
+    const s = computeUserStats([...double(week(1)), ...double(W0)], ctx(2, W0));
+    expect(s.thisWeek).toMatchObject({ workouts: 2, done: 1, goal: 2, countsDays: true });
+    expect(s.currentStreakWeeks).toBe(1); // la ganada antes del corte se conserva
+    expect(s.perfectWeeks).toBe(1);
+    expect(s.goalProgress.at(-1)).toMatchObject({ done: 1, extra: 0 });
+    expect(s.weekly.at(-1)).toMatchObject({ workouts: 2 }); // el gráfico sigue contando entrenamientos
+    expect(s.totals.workouts).toBe(4);
+  });
+
+  it("sin corte todo queda como hoy", () => {
+    const s = computeUserStats([...double(week(1)), ...double(W0)], ctx(2));
+    expect(s.thisWeek).toMatchObject({ workouts: 2, done: 2, countsDays: false });
+    expect(s.currentStreakWeeks).toBe(2);
+  });
+});
+
+describe("R7: cada semana con su objetivo", () => {
+  it("subir el objetivo esta semana no rompe las anteriores", () => {
+    const goals = [{ effectiveFrom: "1970-01-05", goal: 2 }, { effectiveFrom: W0, goal: 4 }];
+    const s = computeUserStats([...inWeek(week(2), 2), ...inWeek(week(1), 2), ...inWeek(W0, 2)], { ...ctx(), goals });
+    expect(s.currentStreakWeeks).toBe(2);
+    expect(s.thisWeek.goal).toBe(4);
+    expect(s.goalProgress.map((w) => w.goal)).toEqual([2, 2, 4]);
   });
 });
 
@@ -216,10 +251,21 @@ describe("goalProgress (puntos del objetivo)", () => {
   it("tope en el objetivo por semana, lo que sobra va a extra y la actual queda marcada", () => {
     const s = computeUserStats([...inWeek(week(2), 5), ...inWeek(week(1), 1), ...inWeek(W0, 2)], { ...ctx(3), range: "4w" });
     expect(s.goalProgress).toEqual([
-      { weekKey: week(2), goal: 3, done: 3, extra: 2, current: false },
-      { weekKey: week(1), goal: 3, done: 1, extra: 0, current: false },
-      { weekKey: W0, goal: 3, done: 2, extra: 0, current: true },
+      { weekKey: week(2), goal: 3, done: 3, extra: 2, days: 5, current: false },
+      { weekKey: week(1), goal: 3, done: 1, extra: 0, days: 1, current: false },
+      { weekKey: W0, goal: 3, done: 2, extra: 0, days: 2, current: true },
     ]);
+  });
+
+  it("`days` son días distintos también antes del corte, y no cambia si la semana está cumplida", () => {
+    const double = [act(week(1)), act(week(1), { time: "20:00" }), act(addDays(week(1), 2))];
+    expect(computeUserStats(double, ctx(3)).goalProgress[0]).toMatchObject({ done: 3, extra: 0, days: 2 });
+    expect(computeUserStats(double, ctx(3, week(1))).goalProgress[0]).toMatchObject({ done: 2, extra: 0, days: 2 });
+  });
+
+  it("el día es el de la persona: el domingo a las 23:59 es de esa semana y el lunes a las 00:00, de la otra", () => {
+    const s = computeUserStats([act(addDays(W0, -1), { time: "23:59" }), act(W0, { time: "00:00" })], ctx(3));
+    expect(s.goalProgress.map((w) => [w.weekKey, w.days])).toEqual([[week(1), 1], [W0, 1]]);
   });
 
   it("no cuenta semanas anteriores al primer entrenamiento, ni fuera del rango", () => {
@@ -328,5 +374,37 @@ describe("computeMuscleMinutes", () => {
       muscles
     );
     expect(r.groups).toEqual([{ groupKey: "legs", minutes: 40 }]);
+  });
+});
+
+describe("la semana del registro solo cuenta si se cumplió", () => {
+  const signedUp = (n: number) => ({ ...ctx(3), signupWeek: week(n) });
+
+  it("sin cumplir: queda marcada, y sus entrenamientos siguen en todo lo demás", () => {
+    const s = computeUserStats([...inWeek(week(1), 2), ...inWeek(W0, 1)], signedUp(1));
+    expect(s.goalProgress).toEqual([
+      { weekKey: week(1), goal: 3, done: 2, extra: 0, days: 2, current: false, skipped: true },
+      { weekKey: W0, goal: 3, done: 1, extra: 0, days: 1, current: true },
+    ]);
+    expect(s.totals.workouts).toBe(3);
+    expect(s.weekly.at(-2)).toMatchObject({ workouts: 2 });
+  });
+
+  it("cumplida, en curso, o de otra semana: como cualquiera", () => {
+    const skipped = (activities: StatsActivity[], n: number) => computeUserStats(activities, signedUp(n)).goalProgress.filter((w) => w.skipped);
+    expect(skipped([...inWeek(week(1), 3), ...inWeek(W0, 1)], 1)).toEqual([]);
+    expect(skipped(inWeek(W0, 1), 0)).toEqual([]);
+    expect(skipped([...inWeek(week(1), 1), ...inWeek(W0, 1)], 2)).toEqual([]);
+    expect(computeUserStats([...inWeek(week(1), 3), ...inWeek(W0, 3)], signedUp(1))).toMatchObject({ currentStreakWeeks: 2, perfectWeeks: 2 });
+  });
+
+  it("no infla ni corta las semanas seguidas entrenando", () => {
+    const active = (activities: StatsActivity[], n: number) => computeUserStats(activities, signedUp(n)).activeWeeksStreak;
+    expect(active([...inWeek(week(1), 1), ...inWeek(W0, 1)], 1)).toBe(1);
+    expect(active([...inWeek(week(2), 1), ...inWeek(week(1), 1), ...inWeek(W0, 1)], 2)).toBe(2);
+    expect(active([...inWeek(week(2), 3), ...inWeek(week(1), 1), ...inWeek(W0, 1)], 2)).toBe(3); // cumplida: cuenta
+    // Con entrenamientos cargados de antes del registro, la semana salteada no los separa.
+    expect(active([...inWeek(week(2), 1), ...inWeek(week(1), 1), ...inWeek(W0, 1)], 1)).toBe(2);
+    expect(active([...inWeek(week(2), 1), ...inWeek(W0, 1)], 1)).toBe(2);
   });
 });

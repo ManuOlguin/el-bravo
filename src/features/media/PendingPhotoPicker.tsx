@@ -1,9 +1,8 @@
 "use client";
 import { useRef } from "react";
-import { toast } from "@/src/components/ui";
+import { Button, Icon, toast } from "@/src/components/ui";
 import { MAX_ACTIVITY_PHOTOS } from "@/src/server/media/keys";
 import { FileThumb } from "./FileThumb";
-import { CameraIcon, CloseIcon } from "./icons";
 
 /**
  * Selector de fotos para el formulario de entrenamiento, antes de que exista la actividad.
@@ -29,32 +28,31 @@ export function PendingPhotoPicker({
   };
 
   return (
-    <div className="grid grid-cols-4 gap-2">
-      {value.map((file, i) => (
-        <div key={`${file.name}-${file.lastModified}-${i}`} className="relative aspect-square overflow-hidden rounded-xl bg-surface-2">
-          <FileThumb file={file} />
-          <button
-            type="button"
-            aria-label="Quitar foto"
-            onClick={() => onChange(value.filter((_, j) => j !== i))}
-            className="absolute right-1 top-1 grid h-7 w-7 place-items-center rounded-full bg-bg/80 text-fg backdrop-blur-sm transition-transform focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary active:scale-90"
-          >
-            <CloseIcon size={14} />
-          </button>
-        </div>
-      ))}
+    <div>
+      {value.length > 0 && (
+        <ul className="mb-2 grid grid-cols-2 gap-2">
+          {value.map((file, i) => (
+            <li key={`${file.name}-${file.lastModified}-${i}`} className="relative aspect-[4/3] overflow-hidden rounded-2xl bg-well">
+              <FileThumb file={file} />
+              {/* El círculo mide 32; el toque, 44. */}
+              <button type="button" aria-label={`Quitar la foto ${i + 1}`} onClick={() => onChange(value.filter((_, j) => j !== i))} className="absolute top-0 right-0 grid h-11 w-11 place-items-center">
+                <span className="grid h-8 w-8 place-items-center rounded-full bg-bg/85">
+                  <Icon name="close" size={18} />
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
       {remaining > 0 && (
-        <button
-          type="button"
-          onClick={() => input.current?.click()}
-          className="flex aspect-square flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-border bg-surface-1 text-xs font-semibold text-fg-muted transition-[transform,background-color] hover:bg-surface-2 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary active:scale-95"
-        >
-          <CameraIcon />
-          <span>Agregar foto</span>
-          <span className="text-fg-subtle">
-            {value.length}/{max}
-          </span>
-        </button>
+        <Button variant="secondary" icon="camera" fullWidth onClick={() => input.current?.click()}>
+          {value.length === 0 ? "Foto" : "Sumar otra foto"}
+        </Button>
+      )}
+      {value.length > 0 && (
+        <p className="mt-1.5 text-ui-xs text-fg-muted">
+          {value.length} de {max} fotos
+        </p>
       )}
       <input
         ref={input}

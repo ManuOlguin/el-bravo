@@ -45,7 +45,7 @@ export function ExerciseThumb({
   className?: string;
 }) {
   const [broken, setBroken] = useState(false);
-  const box = size === "lg" ? "h-48 w-full rounded-card" : "h-11 w-11 shrink-0 rounded-xl";
+  const box = size === "lg" ? "h-[200px] w-full rounded-key" : "h-11 w-11 shrink-0 rounded-xl";
   if (mediaUrl && !broken) {
     return (
       // eslint-disable-next-line @next/next/no-img-element -- imágenes externas del dataset abierto; sin optimización de Next
@@ -55,12 +55,12 @@ export function ExerciseThumb({
         loading="lazy"
         decoding="async"
         onError={() => setBroken(true)}
-        className={cn(box, "bg-surface-2", size === "lg" ? "object-contain" : "object-cover", className)}
+        className={cn(box, "bg-well", size === "lg" ? "object-contain" : "object-cover", className)}
       />
     );
   }
   return (
-    <div className={cn(box, "grid place-items-center bg-surface-2 text-fg-muted", className)} aria-hidden="true">
+    <div className={cn(box, "grid place-items-center bg-well text-fg-muted", className)} aria-hidden="true">
       <GroupIcon groupKey={groupKey} size={size === "lg" ? 56 : 20} />
     </div>
   );

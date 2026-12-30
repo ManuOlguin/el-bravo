@@ -23,13 +23,19 @@ const categories: SeedCategory[] = [
   { slug: "calisthenics", name: "Calistenia", sortOrder: 17, usesExercises: true },
   { slug: "crossfit", name: "CrossFit", sortOrder: 18, usesExercises: true },
   { slug: "skating", name: "Patinaje", sortOrder: 19 },
+  { slug: "football", name: "Fútbol", sortOrder: 20 },
+  { slug: "other", name: "Otra", sortOrder: 21 },
 ];
 
 
 export async function seedCategories(): Promise<number> {
   for (const c of categories) {
-    const data = { name: c.name, sortOrder: c.sortOrder, isActive: true, usesExercises: c.usesExercises ?? false };
-    await prisma.activityCategory.upsert({ where: { slug: c.slug }, update: data, create: { slug: c.slug, ...data } });
+    const data = { name: c.name, sortOrder: c.sortOrder, usesExercises: c.usesExercises ?? false };
+    await prisma.activityCategory.upsert({
+      where: { slug: c.slug },
+      update: data, // sin `isActive`: el seed no prende ni apaga lo que ya existe
+      create: { slug: c.slug, ...data },
+    });
   }
   return categories.length;
 }

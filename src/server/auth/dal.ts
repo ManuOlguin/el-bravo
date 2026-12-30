@@ -2,8 +2,10 @@ import "server-only";
 import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
+import type { GroupMember } from "@prisma/client";
 import { prisma } from "@/src/lib/db";
 import { DEFAULT_TZ } from "@/src/lib/time";
+import { getGroupOwnerId } from "@/src/server/groups/owner";
 import { SESSION_COOKIE, verifySessionToken } from "./session";
 import { AuthError } from "./errors";
 import { membershipRole } from "./policies";
@@ -69,4 +71,12 @@ export async function requireGroupAdmin(groupId: string): Promise<SessionUser> {
   const { user, role } = await requireGroupMember(groupId);
   if (role !== "admin") throw new AuthError("FORBIDDEN");
   return user;
+}
+
+/** Como `requireGroupAdmin`, pero exige ser el dueño. */
+export async function requireGroupOwner(groupId: string): Promise<{ user: SessionUser; member: GroupMember }> {
+  const { user, role } = await requireGroupMember(groupId);
+  if (role !== "admin" || (await getGroupOwnerId(groupId)) !== user.id) throw new AuthError("FORBIDDEN");
+  const member = await prisma.groupMember.findUniqueOrThrow({ where: { groupId_userId: { groupId, userId: user.id } } });
+  return { user, member };
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { splitEvenly, normalizeTo100, isValidShare, sumShare } from "./muscle-share";
+import { splitEvenly, normalizeTo100, isValidShare, sharesFor, sumShare } from "./muscle-share";
 
 describe("splitEvenly", () => {
   it("reparte en partes iguales en pasos de 5", () => {
@@ -46,4 +46,13 @@ describe("isValidShare", () => {
     expect(isValidShare([100, 0])).toBe(false);
     expect(isValidShare([50.5, 49.5])).toBe(false);
   });
+});
+
+describe("sharesFor", () => {
+  it("un músculo principal es el 100 %", () => expect(sharesFor("pecho", null)).toEqual([{ muscleId: "pecho", percentage: 100 }]));
+  it("si se repartió, vale el reparto", () => {
+    const split = [{ muscleId: "pecho", percentage: 70 }, { muscleId: "triceps", percentage: 30 }];
+    expect(sharesFor("pecho", split)).toEqual(split);
+  });
+  it("sin elegir, vacío", () => expect([sharesFor(null, null), sharesFor(null, [])]).toEqual([[], []]));
 });

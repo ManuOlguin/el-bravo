@@ -1,6 +1,6 @@
 /** Formatos y etiquetas del editor de series (puros, es-AR). */
 import type { DropStep } from "@/src/lib/sets";
-import { localDateOf } from "@/src/lib/time";
+import { addDays, localDateOf, localTimeOf } from "@/src/lib/time";
 import { DEFAULT_REST } from "./rest-timer";
 import type { SetKind, WorkoutMode } from "./state";
 
@@ -9,10 +9,6 @@ export type PreviousSetLike = DropStep & { drops?: DropStep[] };
 export const KIND_ORDER: SetKind[] = ["normal", "warmup", "approach", "drop", "failure"];
 export const KIND_LETTER: Record<Exclude<SetKind, "normal">, string> = { warmup: "W", approach: "A", drop: "D", failure: "F" };
 export const KIND_LABEL: Record<SetKind, string> = { normal: "Normal", warmup: "Calentamiento", approach: "Aproximación", drop: "Drop set", failure: "Al fallo" };
-
-export function nextKind(k: SetKind): SetKind {
-  return KIND_ORDER[(KIND_ORDER.indexOf(k) + 1) % KIND_ORDER.length];
-}
 
 /** Etiqueta de cada serie: W/A/D/F para las especiales y el número para las normales (1, 2, 3…). */
 export function setLabels(sets: { kind: SetKind }[]): string[] {
@@ -46,9 +42,12 @@ export function setText(s: PreviousSetLike): string {
   return [s, ...(s.drops ?? [])].map(stepText).join(" → ");
 }
 
+/** Sin decimales y con punto de miles: "1.000". */
+export const formatCount = (n: number) => new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 }).format(Math.round(n));
+
 /** "1.234 kg" */
 export function formatVolume(kg: number): string {
-  return `${new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 }).format(Math.round(kg))} kg`;
+  return `${formatCount(kg)} kg`;
 }
 
 export const REST_PRESETS = [0, 30, 45, 60, 90, 120, 180, 240] as const;
@@ -74,12 +73,45 @@ export function shortDate(localDate: string, today: string): string {
   return `${Number(d)} ${MONTHS[Number(m) - 1]}${y === today.slice(0, 4) ? "" : ` ${y}`}`;
 }
 
+const WEEKDAYS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+/** "hoy, 8:10", "ayer, 19:40", "miércoles, 18:30" si fue en los últimos seis días; si no, "21 dic, 18:30". */
+export function whenText(instant: Date, tz: string, now: Date): string {
+  const today = localDateOf(now, tz);
+  const date = localDateOf(instant, tz);
+  const day =
+    date === today ? "hoy"
+    : date === addDays(today, -1) ? "ayer"
+    : date < today && date > addDays(today, -7) ? WEEKDAYS[new Date(`${date}T12:00:00Z`).getUTCDay()]
+    : shortDate(date, today);
+  return `${day}, ${localTimeOf(instant, tz).replace(/^0/, "")}`;
+}
+
+/** "hoy", "ayer", "hace 3 días" y, pasado un mes, la fecha. Recibe fechas locales. */
+export function agoText(localDate: string, today: string): string {
+  const days = Math.round((Date.parse(`${today}T12:00:00Z`) - Date.parse(`${localDate}T12:00:00Z`)) / 86_400_000);
+  if (days <= 0) return "hoy";
+  if (days === 1) return "ayer";
+  return days <= 30 ? `hace ${days} días` : shortDate(localDate, today);
+}
+
 /** Hoy en la zona del dispositivo, "YYYY-MM-DD". Solo en el cliente. */
 export const todayLocalDate = () => localDateOf(new Date(), Intl.DateTimeFormat().resolvedOptions().timeZone);
 
-/** El motor dice "Sumó al tiempo del día"; en la UI se lee mejor en segunda persona. */
-export function displayReason(reason: string | null): string | null {
-  if (!reason) return null;
-  if (reason === "Sumó al tiempo del día") return "Se sumó al tiempo de tu día";
-  return reason;
-}
+/** Qué es cada tipo de serie, para la hoja donde se elige. */
+export const KIND_HINT: Record<SetKind, string> = {
+  normal: "La serie de trabajo.",
+  warmup: "Liviana, para entrar en calor.",
+  approach: "Te acercás al peso de trabajo.",
+  drop: "Bajás el peso y seguís sin descansar.",
+  failure: "Hasta que no sale otra repetición.",
+};
+
+const fullStep = (s: DropStep) => {
+  const amount = s.reps !== null ? String(s.reps) : s.durationSeconds !== null ? formatSeconds(s.durationSeconds) : null;
+  const kg = s.weightKg !== null && s.weightKg > 0 ? `${formatKg(s.weightKg)} kg` : null;
+  if (kg) return amount === null ? kg : `${kg} × ${amount}`;
+  return amount === null ? "—" : s.reps !== null ? `${amount} reps` : amount;
+};
+
+/** "62,5 kg × 8", "10 reps", "45 s"; un dropset une sus bajadas con flechas. */
+export const setFullText = (s: PreviousSetLike) => [s, ...(s.drops ?? [])].map(fullStep).join(" → ");

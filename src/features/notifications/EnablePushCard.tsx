@@ -64,7 +64,7 @@ export function usePushSubscription(vapidPublicKey: string | null) {
     };
   }, [vapidPublicKey]);
 
-  function enable() {
+  function enable(successMessage?: string) {
     startTransition(async () => {
       try {
         const permission = await Notification.requestPermission();
@@ -84,7 +84,7 @@ export function usePushSubscription(vapidPublicKey: string | null) {
           return;
         }
         setState("on");
-        toast.success(r.message ?? "Notificaciones activadas");
+        toast.success(successMessage ?? r.message ?? "Notificaciones activadas");
         router.refresh();
       } catch (e) {
         console.error("[push] no se pudo activar", e);
@@ -122,24 +122,24 @@ export function EnablePushCard({ vapidPublicKey }: { vapidPublicKey: string | nu
     <Card className="space-y-3">
       <div>
         <p className="font-semibold">Notificaciones en este dispositivo</p>
-        {state === "checking" && <p className="text-sm text-fg-muted">Revisando…</p>}
-        {state === "on" && <p className="text-sm text-fg-muted">Activadas. Te avisamos al instante aunque no tengas la app abierta.</p>}
-        {state === "off" && <p className="text-sm text-fg-muted">Activalas para enterarte al instante cuando tus amigos entrenan o reaccionan.</p>}
+        {state === "checking" && <p className="text-ui-sm text-fg-muted">Revisando…</p>}
+        {state === "on" && <p className="text-ui-sm text-fg-muted">Activadas. Te avisamos al instante aunque no tengas la app abierta.</p>}
+        {state === "off" && <p className="text-ui-sm text-fg-muted">Activalas para enterarte al instante cuando tus amigos entrenan o reaccionan.</p>}
         {state === "denied" && (
-          <p className="text-sm text-fg-muted">
+          <p className="text-ui-sm text-fg-muted">
             Bloqueaste las notificaciones para El Bravo. Habilitalas desde los ajustes del navegador y volvé a esta pantalla.
           </p>
         )}
         {state === "ios-install" && (
-          <p className="text-sm text-fg-muted">
+          <p className="text-ui-sm text-fg-muted">
             En iPhone primero tenés que instalar la app: tocá <strong className="text-fg">Compartir</strong> → <strong className="text-fg">Agregar a inicio</strong>, abrila
             desde el ícono y volvé acá (iOS 16.4 o posterior).
           </p>
         )}
-        {state === "unsupported" && <p className="text-sm text-fg-muted">Este navegador no soporta notificaciones push.</p>}
+        {state === "unsupported" && <p className="text-ui-sm text-fg-muted">Este navegador no soporta notificaciones push.</p>}
       </div>
       {state === "off" && (
-        <Button fullWidth pending={pending} onClick={enable}>
+        <Button fullWidth pending={pending} onClick={() => enable()}>
           Activar notificaciones
         </Button>
       )}

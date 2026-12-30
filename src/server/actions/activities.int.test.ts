@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { afterEach, describe, it, expect, beforeEach, vi } from "vitest";
 import { resetDb, prisma } from "@/tests/setup/db";
 import { localDateToDbDate } from "@/src/lib/time";
 
@@ -37,7 +37,7 @@ async function setup() {
   const running = await prisma.activityCategory.create({ data: { slug: "running", name: "Running", sortOrder: 2 } });
   const bench = await prisma.exercise.create({ data: { slug: "press-banca", name: "Press banca" } });
   const group = await prisma.group.create({ data: { name: "Los Bravos", timezone: TZ, members: { create: [{ userId: user.id, role: "admin" }] } } });
-  // Temporada pasada pero sin finalizar: los entrenamientos de septiembre cuentan.
+  // En juego el 15 de septiembre, que es "hoy" en estos tests.
   const season = await prisma.season.create({
     data: {
       groupId: group.id, name: "Primavera", startDate: localDateToDbDate("2026-09-07"), endDate: localDateToDbDate("2026-09-27"),
@@ -61,9 +61,14 @@ const input = (catId: string, o: Partial<ActivityInput> = {}): ActivityInput => 
 });
 
 beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-09-15T15:00:00Z") });
   await resetDb();
   session.user = null;
   vi.mocked(revalidatePath).mockClear();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe("createActivityAction", () => {
@@ -71,6 +76,18 @@ describe("createActivityAction", () => {
     const { running } = await setup();
     const r = await createActivityAction(input(running.id));
     expect(r).toEqual({ ok: false, error: "Tenés que iniciar sesión." });
+  });
+
+  it("'Otra' sin nombre: error en el campo, y no guarda", async () => {
+    const { user } = await setup();
+    as(user);
+    const other = await prisma.activityCategory.create({ data: { slug: "other", name: "Otra", sortOrder: 21 } });
+    const expected = { ok: false, error: "Escribí qué hiciste.", fieldErrors: { customCategoryName: ["Escribí qué hiciste."] } };
+    expect(await createActivityAction(input(other.id))).toEqual(expected);
+    expect(await prisma.activity.count()).toBe(0);
+    const saved = await createActivityAction(input(other.id, { customCategoryName: "Pádel" }));
+    if (!saved.ok) throw new Error(saved.error);
+    expect(await updateActivityAction(saved.data.activityId, input(other.id))).toEqual(expected);
   });
 
   it("crea, devuelve puntos por temporada y revalida", async () => {
@@ -139,6 +156,26 @@ describe("createActivityAction", () => {
     const r = await createActivityAction(input(strength.id, { exercises: [{ exerciseId: gone.id, notes: null, sets: [set] }] }));
     expect(r).toEqual({ ok: false, error: "Algún dato del entrenamiento ya no existe (tipo de actividad o ejercicio). Recargá y probá de nuevo." });
     expect(await prisma.activity.count()).toBe(0);
+  });
+});
+
+describe("con la rutina borrada", () => {
+  it("guarda, avisa y suma lo mismo que sin rutina; una ajena sigue siendo error", async () => {
+    const { user, other, running } = await setup();
+    as(user);
+    const plain = await createActivityAction(input(running.id));
+    if (!plain.ok) throw new Error(plain.error);
+    expect(plain.data.routineGone).toBe(false);
+    await deleteActivityAction(plain.data.activityId);
+    const gone = await createActivityAction(input(running.id, { routineId: "ya-no-existe" }));
+    if (!gone.ok) throw new Error(gone.error);
+    expect(gone.data.routineGone).toBe(true);
+    const points = (r: typeof plain) => r.data.effects.scoring.map((x) => [x.seasonId, x.activityPoints, x.totalBefore, x.totalAfter]);
+    expect(points(gone)).toEqual(points(plain));
+
+    const theirs = await prisma.routine.create({ data: { name: "R", userId: other.id } });
+    expect(await createActivityAction(input(running.id, { routineId: theirs.id }))).toMatchObject({ ok: false });
+    expect(await prisma.activity.count()).toBe(1);
   });
 });
 
@@ -228,6 +265,22 @@ describe("createActivityAction: festejo", () => {
     });
   });
 
+  it("el récord es el mejor peso del ejercicio, también si salió en el calentamiento", async () => {
+    const { user, strength, bench } = await setup();
+    as(user);
+    const train = async (localDate: string, ...sets: (Omit<ReturnType<typeof set>, "kind"> & { kind: "normal" | "warmup" })[]) => {
+      const r = await createActivityAction(input(strength.id, { localDate, exercises: [{ exerciseId: bench.id, notes: null, sets }] }));
+      if (!r.ok) throw new Error(r.error);
+      return r.data.celebration?.records;
+    };
+    await train("2026-09-08", set(10, 40));
+    expect(await train("2026-09-10", { ...set(3, 60), kind: "warmup" }, set(10, 45))).toMatchObject([{ exerciseId: bench.id, weightKg: 60, reps: 3, previousKg: 40 }]);
+    // Y desde ahí es la marca a superar.
+    expect(await train("2026-09-12", set(5, 50))).toEqual([]);
+    // Sin completar no cuenta.
+    expect(await train("2026-09-14", { ...set(3, 80), kind: "warmup", completed: false }, set(5, 50))).toEqual([]);
+  });
+
   it("semana en curso: cuenta los entrenamientos y marca cuándo se cumple el objetivo", async () => {
     const { user, running } = await setup();
     await prisma.user.update({ where: { id: user.id }, data: { weeklyGoal: 2 } });
@@ -236,8 +289,8 @@ describe("createActivityAction: festejo", () => {
     const a = await createActivityAction(input(running.id, { localDate: today, localTime: "00:01" }));
     const b = await createActivityAction(input(running.id, { localDate: today, localTime: "00:02" }));
     if (!a.ok || !b.ok) throw new Error("no se guardó");
-    expect(a.data.celebration?.week).toMatchObject({ workouts: 1, goal: 2, justMet: false });
-    expect(b.data.celebration?.week).toMatchObject({ workouts: 2, goal: 2, justMet: true });
+    expect(a.data.celebration?.week).toMatchObject({ done: 1, goal: 2, justMet: false });
+    expect(b.data.celebration?.week).toMatchObject({ done: 2, goal: 2, justMet: true });
   });
 
   it("un reintento (mismo clientRequestId) no festeja", async () => {
@@ -266,12 +319,27 @@ describe("createActivityAction: festejo", () => {
       {
         seasonId: season.id,
         meId: user.id,
+        weeklyGoal: season.weeklyGoal,
         rows: [
-          expect.objectContaining({ userId: user.id, rank: 1, name: "A" }),
-          expect.objectContaining({ userId: other.id, rank: 2, name: "B" }),
+          expect.objectContaining({ userId: user.id, rank: 1, who: expect.objectContaining({ name: "A", you: true }) }),
+          expect.objectContaining({ userId: other.id, rank: 2, who: expect.objectContaining({ name: "B" }) }),
         ],
+        rivals: [{ who: expect.objectContaining({ name: "B" }), points: expect.any(Number) }],
         passed: ["B"],
+        ahead: null,
+        place: null,
       },
     ]);
+  });
+
+  it("terminada sin publicar: se festeja lo que sumó, sin total ni puesto", async () => {
+    const { user, running } = await setup();
+    vi.setSystemTime(new Date("2026-10-02T15:00:00Z"));
+    as(user);
+    await createActivityAction(input(running.id));
+    const r = await createActivityAction(input(running.id, { localDate: "2026-09-09" }));
+    if (!r.ok) throw new Error(r.error);
+    expect(r.data.effects.scoring[0]).toMatchObject({ totalBefore: 0, totalAfter: 22, rankBefore: null, rankAfter: 0 });
+    expect(r.data.celebration?.standings[0]).toMatchObject({ rows: [], place: null });
   });
 });

@@ -1,15 +1,16 @@
 import type { Metadata, Viewport } from "next";
-import { Montserrat } from "next/font/google";
+import { Mona_Sans } from "next/font/google";
 import "./globals.css";
 import { AppShell } from "@/src/components/shell/AppShell";
 import { InstallPrompt } from "@/src/components/shell/InstallPrompt";
+import { LogoMark } from "@/src/components/shell/Logo";
 import { RegisterServiceWorker } from "@/src/components/shell/RegisterServiceWorker";
 import { Providers } from "@/src/components/ui/Providers";
 import { getSession } from "@/src/server/auth/dal";
 import { unreadCount } from "@/src/server/notifications/queries";
-import { DEFAULT_THEME, THEME_BOOT_SCRIPT } from "@/src/lib/themes";
 
-const montserrat = Montserrat({ subsets: ["latin"], variable: "--font-montserrat", display: "swap" });
+// Una sola familia con eje de ancho: el texto va normal; los títulos y las cifras, más anchos (`font-title`, `font-number`).
+const mona = Mona_Sans({ subsets: ["latin"], axes: ["wdth"], variable: "--font-mona", display: "swap" });
 
 export const metadata: Metadata = {
   title: { default: "El Bravo", template: "%s · El Bravo" },
@@ -27,7 +28,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0a0a0a",
+  themeColor: "#1f2221",
   // El meta color-scheme va a mano en <head> ("only dark": Next no acepta ese valor acá).
   width: "device-width",
   initialScale: 1,
@@ -38,13 +39,17 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const session = await getSession();
   const unreadNotifications = session ? await unreadCount(session.id).catch(() => 0) : 0;
   return (
-    // `data-theme` lo cambia el script de abajo antes de pintar si el usuario eligió otro tema.
-    <html lang="es-AR" className={`${montserrat.variable} dark`} style={{ colorScheme: "only dark" }} data-theme={DEFAULT_THEME} suppressHydrationWarning>
+    <html lang="es-AR" className={`${mona.variable} dark`} style={{ colorScheme: "only dark" }}>
       <head>
         <meta name="color-scheme" content="only dark" />
-        <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
       </head>
       <body className="min-h-dvh bg-bg font-sans text-fg">
+        {/* La apertura de la app instalada: solo CSS, ver `.opening` en globals.css. */}
+        <div className="opening" aria-hidden="true">
+          <span className="opening-key">
+            <LogoMark className="opening-mark" />
+          </span>
+        </div>
         <Providers>
           <AppShell
             user={session ? { id: session.id, name: session.name, photoUrl: session.photoUrl, unreadNotifications, timezone: session.timezone } : null}

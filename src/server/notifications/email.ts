@@ -7,6 +7,7 @@ import { emailProvider, getMailSender, type MailMessage, type MailSender } from 
 import { prisma } from "@/src/lib/db";
 import { addDays, addWeeks, formatLocalDate, localDateOf, weekKeyOf, zonedToUtc } from "@/src/lib/time";
 import { renderDigestEmail, renderNotificationEmail, type RenderedEmail } from "@/src/emails/render";
+import { standingsView } from "@/src/server/seasons/visibility";
 import { loadPrefs } from "./preferences";
 import { renderData } from "./queries";
 import { renderNotification } from "./rules";
@@ -151,7 +152,7 @@ export async function sendWeeklyDigests(now: Date = new Date(), opts: { sender?:
         },
       }),
       prisma.seasonMember.findMany({
-        where: { userId: u.id, leftAt: null, season: { finalizedAt: null, startDate: { lt: to }, endDate: { gte: from } } },
+        where: { userId: u.id, leftAt: null, disqualifiedAt: null, season: { finalizedAt: null, startDate: { lt: to }, endDate: { gte: from } } },
         select: {
           season: {
             select: {
@@ -159,7 +160,6 @@ export async function sendWeeklyDigests(now: Date = new Date(), opts: { sender?:
               name: true,
               groupId: true,
               group: { select: { name: true } },
-              standings: { select: { userId: true, rank: true, points: true } },
             },
           },
         },
@@ -171,27 +171,32 @@ export async function sendWeeklyDigests(now: Date = new Date(), opts: { sender?:
       continue;
     }
 
+    const standings = (
+      await Promise.all(
+        seasons.map(async ({ season: s }) => {
+          const { me, above, rows } = await standingsView({ seasonId: s.id, viewerId: u.id, now });
+          // Sin fila propia que compita (se fue, o terminó y no se publicó) no se dice nada.
+          if (!me || me.state !== "active" || me.points === null) return null;
+          return {
+            seasonName: s.name,
+            groupName: s.group.name,
+            href: `/group/${s.groupId}/season/${s.id}`,
+            members: rows.length,
+            points: me.points,
+            rank: me.rank,
+            above: above ? { name: above.row.who.name, gap: above.gap } : null,
+          };
+        })
+      )
+    ).filter((s): s is NonNullable<typeof s> => !!s);
+
     const digest = renderDigestEmail(
       {
         name: u.name,
         weekLabel: `semana del ${formatLocalDate(weekKey, "long")}`,
         workouts: activities.length,
         daysTrained: new Set(activities.map((a) => localDateOf(a.startedAt, u.timezone))).size,
-        seasons: seasons
-          .map(({ season: s }) => {
-            const mine = s.standings.find((r) => r.userId === u.id);
-            return mine
-              ? {
-                  seasonName: s.name,
-                  groupName: s.group.name,
-                  rank: mine.rank,
-                  points: mine.points,
-                  members: s.standings.length,
-                  href: `/group/${s.groupId}/season/${s.id}`,
-                }
-              : null;
-          })
-          .filter((s): s is NonNullable<typeof s> => !!s),
+        seasons: standings,
         news: news.map((n) => {
           const r = renderNotification(n.type, renderData(n), u.id);
           return { icon: r.icon, title: r.title };

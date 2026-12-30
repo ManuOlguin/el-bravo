@@ -1,49 +1,57 @@
-import { expect, test } from "@playwright/test";
-import { confirmDialog, logQuickWorkout, loggedInPage, todayLocal, user } from "./fixtures/helpers";
+import { expect, test, type Page } from "@playwright/test";
+import { logQuickWorkout, loggedInPage, todayLocal, user } from "./fixtures/helpers";
 
-test("seguir y dejar de seguir; perfil ajeno sin email", async ({ browser }) => {
-  const sofi = await loggedInPage(browser, "sofi");
-  const tomi = user("tomi");
+let sofi: Page;
+let tomi: Page;
+test.beforeAll(async ({ browser }) => {
+  sofi = await loggedInPage(browser, "sofi");
+  tomi = await loggedInPage(browser, "tomi");
+});
+test.afterAll(() => Promise.all([sofi, tomi].map((p) => p.context().close())));
 
-  await sofi.goto(`/u/${tomi.id}`);
-  await expect(sofi.getByRole("heading", { name: tomi.name })).toBeVisible();
+test("seguir y dejar de seguir; perfil ajeno sin email", async () => {
+  const target = user("tomi");
+
+  await sofi.goto(`/u/${target.id}`);
+  await expect(sofi.getByRole("heading", { name: target.name })).toBeVisible();
   await sofi.getByRole("button", { name: "Seguir", exact: true }).click();
-  await expect(sofi.getByRole("button", { name: "Siguiendo ✓" })).toBeVisible();
+  await expect(sofi.getByRole("button", { name: "Siguiendo", exact: true })).toBeVisible();
   await sofi.reload();
-  await expect(sofi.getByRole("button", { name: "Siguiendo ✓" })).toBeVisible();
+  await expect(sofi.getByRole("button", { name: "Siguiendo", exact: true })).toBeVisible();
 
-  await sofi.getByRole("button", { name: "Siguiendo ✓" }).click();
-  await confirmDialog(sofi, "Dejar de seguir");
+  await sofi.getByRole("button", { name: "Siguiendo", exact: true }).click();
+  // Dejar de seguir no pregunta: se deshace.
+  await expect(sofi.getByText(/^Dejaste de seguir a Tomi/)).toBeVisible();
+  await sofi.getByRole("button", { name: "Deshacer" }).click();
+  await expect(sofi.getByRole("button", { name: "Siguiendo", exact: true })).toBeVisible();
+  await sofi.reload();
+  await sofi.getByRole("button", { name: "Siguiendo", exact: true }).click();
   await expect(sofi.getByRole("button", { name: "Seguir", exact: true })).toBeVisible();
   await sofi.reload();
   await expect(sofi.getByRole("button", { name: "Seguir", exact: true })).toBeVisible();
 
   // El email no aparece ni en la página ni en el payload RSC que viaja al cliente.
-  await expect(sofi.getByText(tomi.email)).toHaveCount(0);
-  const html = await (await sofi.request.get(`/u/${tomi.id}`)).text();
-  expect(html).not.toContain(tomi.email);
-  const rsc = await (await sofi.request.get(`/u/${tomi.id}`, { headers: { RSC: "1" } })).text();
-  expect(rsc).not.toContain(tomi.email);
+  await expect(sofi.getByText(target.email)).toHaveCount(0);
+  const html = await (await sofi.request.get(`/u/${target.id}`)).text();
+  expect(html).not.toContain(target.email);
+  const rsc = await (await sofi.request.get(`/u/${target.id}`, { headers: { RSC: "1" } })).text();
+  expect(rsc).not.toContain(target.email);
   expect(rsc).not.toContain("passwordHash");
-
-  await sofi.context().close();
 });
 
-test("notificación \"fue el primero en arrancar la semana\" en la campana del otro", async ({ browser }) => {
-  const sofi = await loggedInPage(browser, "sofi");
-  await logQuickWorkout(sofi, { category: "Running", minutes: 30, date: todayLocal() });
-  await sofi.context().close();
+test("quien prende \"Arranque de semana\" se entera de quién fue el primero", async () => {
+  // Nace apagada: prenderla en la app prende también el teléfono.
+  await tomi.goto("/settings/notifications");
+  await tomi.getByRole("switch", { name: "Arranque de semana" }).click();
+  const sheet = tomi.getByRole("dialog");
+  await expect(sheet.getByRole("switch", { name: /En la app/ })).toBeChecked();
+  await expect(sheet.getByRole("switch", { name: /Al teléfono/ })).toBeChecked();
 
-  const tomi = await loggedInPage(browser, "tomi");
+  await logQuickWorkout(sofi, { category: "Running", minutes: 30, date: todayLocal() });
   await tomi.goto("/home");
-  const bell = tomi.getByRole("button", { name: /^Notificaciones \(\d+ sin leer\)$/ });
+  const bell = tomi.getByRole("link", { name: /^Notificaciones, \d+ sin ver$/ });
   await expect(bell).toBeVisible();
   await bell.click();
-  const sheet = tomi.getByRole("dialog", { name: "Notificaciones" });
-  await expect(sheet.getByText(/Sofi E2E fue el primero en arrancar la semana en Social E2E/)).toBeVisible();
-
-  // También en /notifications.
-  await tomi.goto("/notifications");
+  await expect(tomi).toHaveURL(/\/notifications$/);
   await expect(tomi.getByText(/Sofi E2E fue el primero en arrancar la semana en Social E2E/)).toBeVisible();
-  await tomi.context().close();
 });

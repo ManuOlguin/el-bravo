@@ -14,7 +14,7 @@ import {
   validateSeasonForm,
   type CategoryOption,
 } from "./season-form-state";
-import { DEFAULT_RULES, type SeasonSummary } from "./types";
+import { DEFAULT_RULES, type EditableSeason } from "./types";
 
 const CATS: CategoryOption[] = [
   { id: "c-strength", slug: "strength", name: "Fuerza" },
@@ -35,7 +35,7 @@ describe("estado inicial", () => {
     expect(s.rules.dayBasePoints).toBe(10);
     expect(s.weeklyGoal).toBe(3);
     expect(s.minDailyMinutes).toBe(20);
-    expect(s.resultsReveal).toBe("auto");
+    expect(s).toMatchObject({ pointsVisibility: "all", showAwards: false, showAwardPoints: false, showAwardLeaders: false });
     expect(activePreset(s, CATS)).toBe("equal");
   });
   it("si hoy es lunes empieza hoy", () => {
@@ -79,7 +79,7 @@ describe("conversión a SeasonInput", () => {
     s.categories["c-yoga"] = { enabled: false, weight: 1 };
     s.awards.most_days.bonusPoints = 15;
     s.awards.longest_session = { enabled: true, bonusPoints: null };
-    s.resultsReveal = "manual";
+    s.pointsVisibility = "chase"; s.showAwards = true; s.showAwardLeaders = true;
     const input = toSeasonInput(s, G);
     expect(input.name).toBe("Verano");
     expect(input.description).toBeNull();
@@ -96,12 +96,13 @@ describe("conversión a SeasonInput", () => {
     expect(input.rules).toEqual({
       dayBasePoints: 10, timePointsFactor: 10, timeCurveMinutes: 30, maxDailyMinutes: 240, weeklyGoalBonus: 20, streakBonusStep: 5, streakBonusCap: 25, activeStreakBonusStep: 2, activeStreakBonusCap: 10,
     });
-    expect(input.resultsReveal).toBe("manual");
+    expect(input).toMatchObject({ pointsVisibility: "chase", showAwards: true, showAwardPoints: false, showAwardLeaders: false });
   });
 
   it("ida y vuelta desde una temporada guardada", () => {
-    const summary: SeasonSummary = {
+    const summary: EditableSeason = {
       id: "s1", name: "Otoño", description: "desc", startDate: "2026-11-02", endDate: "2026-11-29", status: "active", resultsReveal: "manual",
+      pointsVisibility: "hidden", showAwards: true, showAwardPoints: true, showAwardLeaders: false, resultsOpenedAt: null, resultsOpenedById: null, resultsDelivery: null,
       resultsPublished: false, joined: true, memberCount: 3, weeklyGoal: 2,
       categories: [{ id: "c-running", name: "Running", weight: 2 }, { id: "c-yoga", name: "Yoga", weight: 0 }],
       awards: [{ awardType: "most_minutes", bonusPoints: 5 }],

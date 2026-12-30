@@ -8,7 +8,7 @@ import { getAiClient } from "@/src/server/ai/openai";
 import { loadCurationGroups } from "@/src/server/curation/groups";
 import { analyzeGroup, analyzeTopGroups, curationErrorMessage, type CurationSuggestion, type TopAnalysis } from "@/src/server/curation/analyze";
 import { aliasGroup, CurationError, ignoreGroup, promoteGroup, type ApplyResult } from "@/src/server/curation/apply";
-import { plural } from "@/src/features/season/format";
+import { plural } from "@/src/lib/plural";
 import { aliasGroupInputSchema, ignoreGroupInputSchema, promoteGroupInputSchema } from "@/src/schemas/curation";
 
 /**

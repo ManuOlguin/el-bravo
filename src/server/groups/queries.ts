@@ -11,6 +11,8 @@ export type GroupDTO = {
   photoUrl: string | null;
   timezone: string;
   myRole: "admin" | "member";
+  ownerId: string | null;
+  membersCanInvite: boolean;
   members: { userId: string; name: string | null; photoUrl: string | null; role: "admin" | "member"; joinedAt: Date }[];
 };
 
@@ -31,8 +33,10 @@ export async function getGroupForMember(groupId: string, userId: string): Promis
       description: true,
       photoUrl: true,
       timezone: true,
+      ownerId: true,
+      membersCanInvite: true,
       members: {
-        where: { leftAt: null, status: "accepted" },
+        where: { leftAt: null, status: "accepted", user: { deletedAt: null } },
         orderBy: [{ joinedAt: "asc" }, { id: "asc" }],
         select: { userId: true, role: true, joinedAt: true, user: { select: { name: true, photoUrl: true } } },
       },
@@ -46,6 +50,8 @@ export async function getGroupForMember(groupId: string, userId: string): Promis
     photoUrl: group.photoUrl,
     timezone: group.timezone,
     myRole,
+    ownerId: group.ownerId,
+    membersCanInvite: group.membersCanInvite,
     members: group.members
       .map((m) => ({ userId: m.userId, name: m.user.name, photoUrl: m.user.photoUrl, role: m.role, joinedAt: m.joinedAt }))
       // admins primero, después por antigüedad

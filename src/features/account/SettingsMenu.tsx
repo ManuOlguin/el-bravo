@@ -1,98 +1,114 @@
 "use client";
 
-import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useTransition } from "react";
-import { Button, cn, toastResult, useConfirm } from "@/src/components/ui";
-import { logoutAction, logoutEverywhereAction } from "@/src/server/actions/account";
+import { useState, useSyncExternalStore } from "react";
+import { Avatar, Card, Icon, LinkButton, ListRow, type Who } from "@/src/components/ui";
+import { CHANGELOG_SEEN_KEY, CHANGELOG_VERSION } from "@/src/features/home/changelog";
+import type { GoalState } from "@/src/server/stats/goal";
+import { ChangelogSheet } from "./ChangelogSheet";
+import { goalRowDetail } from "./goal-text";
+import { GoalSheet } from "./GoalSheet";
+import { InstallSheet } from "./InstallSheet";
+import { LogoutSheet } from "./LogoutSheet";
 
-type Item = { href: string; label: string; description: string; enabled: boolean };
-
-const ITEMS: Item[] = [
-  { href: "/settings/profile", label: "Perfil", description: "Nombre, foto, bio, objetivo y zona horaria", enabled: true },
-  { href: "/settings/password", label: "Contraseña", description: "Cambiá tu contraseña", enabled: true },
-  { href: "/settings/notifications", label: "Notificaciones", description: "En la app, por email y push", enabled: true },
-];
-
-function Chevron() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-      <path d="M9 6l6 6-6 6" />
-    </svg>
-  );
+function readSeen() {
+  try {
+    return window.localStorage.getItem(CHANGELOG_SEEN_KEY) === CHANGELOG_VERSION;
+  } catch {
+    return true;
+  }
 }
+const nothing = () => () => undefined;
+const readInstalled = () => window.matchMedia("(display-mode: standalone)").matches;
+const isIphone = () => /iphone|ipad|ipod/i.test(navigator.userAgent);
 
-export function SettingsMenu() {
-  const router = useRouter();
-  const confirm = useConfirm();
-  const [loggingOut, startLogout] = useTransition();
-  const [loggingOutAll, startLogoutAll] = useTransition();
+type Open = "goal" | "install" | "changelog" | "logout" | null;
 
-  async function onLogout() {
-    const ok = await confirm({ title: "¿Cerrar sesión?", confirmLabel: "Cerrar sesión" });
-    if (!ok) return;
-    startLogout(async () => {
-      await logoutAction(); // borra la cookie y redirige a /login
-    });
-  }
+/** El menú de Ajustes: tu perfil, tu entrenamiento, la app y tu cuenta. */
+export function SettingsMenu({ who, email, goal, admin }: { who: Who; email: string; goal: GoalState; admin: boolean }) {
+  const [open, setOpen] = useState<Open>(null);
+  const [seenNow, setSeenNow] = useState(false);
+  const seen = useSyncExternalStore(nothing, readSeen, () => true) || seenNow;
+  const installed = useSyncExternalStore(nothing, readInstalled, () => false);
+  const iphone = useSyncExternalStore(nothing, isIphone, () => false);
+  const close = () => setOpen(null);
 
-  async function onLogoutEverywhere() {
-    const ok = await confirm({
-      title: "¿Cerrar sesión en todos lados?",
-      description: "Vas a tener que volver a iniciar sesión en todos tus dispositivos, incluido este.",
-      confirmLabel: "Cerrar en todos lados",
-      danger: true,
-    });
-    if (!ok) return;
-    startLogoutAll(async () => {
-      const result = await logoutEverywhereAction();
-      if (toastResult(result)) {
-        router.replace("/login");
-        router.refresh();
-      }
-    });
+  function showChangelog() {
+    setOpen("changelog");
+    setSeenNow(true);
+    try {
+      window.localStorage.setItem(CHANGELOG_SEEN_KEY, CHANGELOG_VERSION);
+    } catch {
+      // sin storage: vuelve a marcarse como nuevo
+    }
   }
 
   return (
-    <div className="space-y-6">
-      <nav aria-label="Ajustes" className="overflow-hidden rounded-card border border-border bg-surface-1">
-        <ul className="divide-y divide-border">
-          {ITEMS.map((item) => (
-            <li key={item.href}>
-              {item.enabled ? (
-                <Link
-                  href={item.href}
-                  className="flex items-center gap-3 px-4 py-3.5 transition-colors hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:outline-none active:bg-surface-2"
-                >
-                  <span className="min-w-0 flex-1">
-                    <span className="block font-semibold">{item.label}</span>
-                    <span className="block truncate text-sm text-fg-muted">{item.description}</span>
-                  </span>
-                  <span className="text-fg-subtle">
-                    <Chevron />
-                  </span>
-                </Link>
-              ) : (
-                <div aria-disabled="true" className={cn("flex items-center gap-3 px-4 py-3.5 opacity-50")}>
-                  <span className="min-w-0 flex-1">
-                    <span className="block font-semibold">{item.label}</span>
-                    <span className="block truncate text-sm text-fg-muted">{item.description}</span>
-                  </span>
-                </div>
-              )}
-            </li>
-          ))}
-        </ul>
-      </nav>
+    <div className="grid grid-cols-1 gap-3">
+      <Card tone="pink" href="/settings/profile">
+        <span className="flex flex-wrap items-center gap-3.5">
+          <span aria-hidden>
+            <Avatar who={who} size="lg" />
+          </span>
+          <span className="min-w-[min(7rem,100%)] flex-1">
+            <span className="block font-title text-ui-md break-words">{who.name}</span>
+            <span className="block text-ui-sm text-on-tone">Editar perfil</span>
+          </span>
+          <Icon name="chevron-right" size={20} className="shrink-0 text-on-tone" />
+        </span>
+      </Card>
 
-      <div className="space-y-3">
-        <Button variant="secondary" size="lg" fullWidth pending={loggingOut} onClick={onLogout}>
-          Cerrar sesión
-        </Button>
-        <Button variant="danger" size="lg" fullWidth pending={loggingOutAll} onClick={onLogoutEverywhere}>
-          Cerrar sesión en todos lados
-        </Button>
-      </div>
+      <Card as="section" title="Tu entrenamiento">
+        <ul className="mt-1.5 grid gap-2">
+          <ListRow className="px-0" title="Objetivo semanal" detail={goalRowDetail(goal)} onClick={() => setOpen("goal")} />
+          <ListRow className="px-0" title="Notificaciones" detail="Teléfono y mail" href="/settings/notifications" />
+        </ul>
+      </Card>
+
+      <Card as="section" title="La app">
+        <ul className="mt-1.5 grid gap-2">
+          {installed ? null : <ListRow className="px-0" title="Instalar en el teléfono" detail="Así te llegan las notificaciones" onClick={() => setOpen("install")} />}
+          <ListRow
+            className="px-0"
+            title="Novedades"
+            detail="Qué hay de nuevo"
+            onClick={showChangelog}
+            trailing={
+              seen ? null : (
+                <span className="size-3 shrink-0 rounded-full bg-primary">
+                  <span className="sr-only">Hay algo nuevo</span>
+                </span>
+              )
+            }
+          />
+          <ListRow className="px-0" title="Ayuda" detail="Cómo funciona y contar un problema" href="/help" />
+        </ul>
+      </Card>
+
+      <Card as="section" title="Tu cuenta">
+        <ul className="mt-1.5 grid gap-2">
+          <ListRow className="px-0" title="Cambiar contraseña" detail={<span className="line-clamp-1 break-all">Entrás con {email}</span>} href="/settings/password" />
+          <ListRow className="px-0" title="Cerrar sesión" onClick={() => setOpen("logout")} />
+          <ListRow className="px-0" title="Borrar mi cuenta" href="/settings/delete-account" />
+        </ul>
+      </Card>
+
+      {admin ? (
+        <Card as="section" title="Administrás la app">
+          <ul className="mt-1.5 grid gap-2">
+            <ListRow className="px-0" title="Reportes" detail="Lo que cuenta la gente" href="/admin/reports" />
+            <ListRow className="px-0" title="Curaduría de ejercicios" detail="Los que carga la gente" href="/admin/ejercicios" />
+          </ul>
+        </Card>
+      ) : null}
+
+      <LinkButton variant="plain" size="sm" href="/licenses" className="justify-self-center">
+        Licencias
+      </LinkButton>
+
+      <GoalSheet open={open === "goal"} onClose={close} goal={goal} />
+      <InstallSheet open={open === "install"} onClose={close} phone={iphone ? "iphone" : "android"} />
+      <ChangelogSheet open={open === "changelog"} onClose={close} />
+      <LogoutSheet open={open === "logout"} onClose={close} />
     </div>
   );
 }

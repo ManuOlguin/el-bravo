@@ -59,6 +59,6 @@ export default defineConfig({
     stdout: "ignore",
     stderr: "pipe",
     // La IA nunca se llama en E2E: con la key vacía no aparece "Leer con IA" (Next no pisa variables ya definidas con .env*).
-    env: { DATABASE_URL: E2E_DATABASE_URL, PORT: String(E2E_PORT), OPENAI_API_KEY: "" },
+    env: { DATABASE_URL: E2E_DATABASE_URL, PORT: String(E2E_PORT), OPENAI_API_KEY: "", WEEK_COUNTS_DAYS_FROM: "2026-01-05" },
   },
 });

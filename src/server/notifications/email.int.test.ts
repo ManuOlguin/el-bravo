@@ -9,6 +9,7 @@ vi.mock("resend", () => ({
   },
 }));
 
+import { POINTS, blindSeason, leaked, type Moment } from "@/tests/setup/blind-season";
 import { getEmailSender, isDigestTime, sendPendingEmails, sendWeeklyDigests } from "./email";
 import { notify } from "./notify";
 
@@ -125,7 +126,7 @@ describe("email (Resend mockeado)", () => {
       const lucio = await user("Lucio");
       await user("Quieto"); // sin actividad ni novedades → no recibe
       const cat = await prisma.activityCategory.create({ data: { slug: "gym", name: "Gimnasio" } });
-      const g = await prisma.group.create({ data: { name: "Los Bravos", timezone: TZ } });
+      const g = await prisma.group.create({ data: { name: "Los Bravos", timezone: TZ, members: { create: [{ userId: manu.id, role: "admin" }, { userId: lucio.id, role: "member" }] } } });
       const s = await prisma.season.create({
         data: {
           groupId: g.id,
@@ -155,7 +156,7 @@ describe("email (Resend mockeado)", () => {
       expect([...byTo.keys()].sort()).toEqual([lucio.email, manu.email].sort());
       const m = byTo.get(manu.email)!;
       expect(m.p.text).toContain("Registraste 2 entrenamientos en 2 días");
-      expect(m.p.text).toContain("Temporada Verano (Los Bravos): #1 de 2, 60 pts");
+      expect(m.p.text).toContain("Temporada Verano (Los Bravos): 1.º de 2, 60 puntos");
       expect(m.o.idempotencyKey).toBe(`digest:${manu.id}:2026-11-02`);
       expect(byTo.get(lucio.email)!.p.text).toContain("Manu te pasó en Temporada Verano");
 
@@ -165,6 +166,97 @@ describe("email (Resend mockeado)", () => {
 
       await sendWeeklyDigests(MONDAY); // idempotente
       expect(send).toHaveBeenCalledTimes(2);
+    });
+
+    it("no manda puestos de una temporada que terminó y no se publicó", async () => {
+      const manu = await user("Manu");
+      const cat = await prisma.activityCategory.create({ data: { slug: "gym", name: "Gimnasio" } });
+      const g = await prisma.group.create({ data: { name: "Los Bravos", timezone: TZ } });
+      const s = await prisma.season.create({
+        data: {
+          groupId: g.id, name: "Temporada Corta", resultsReveal: "manual",
+          startDate: localDateToDbDate("2026-10-12"), endDate: localDateToDbDate("2026-11-08"), // terminó ayer
+          members: { create: [{ userId: manu.id }] },
+        },
+      });
+      await prisma.seasonStanding.create({
+        data: { seasonId: s.id, userId: manu.id, rank: 1, points: 60, daysTrained: 2, activities: 2, minutes: 90, weeksGoalMet: 0, currentStreak: 0, bestStreak: 0 },
+      });
+      await prisma.activity.create({ data: { userId: manu.id, activityCategoryId: cat.id, startedAt: zonedToUtc("2026-11-03", "18:00", TZ), durationMinutes: 45 } });
+
+      expect(await sendWeeklyDigests(MONDAY)).toMatchObject({ sent: 1 });
+      const text = send.mock.calls[0][0].text as string;
+      expect(text).toContain("Registraste 1 entrenamiento");
+      expect(text).not.toContain("Temporada Corta");
+      expect(text).not.toContain("60 pts");
+    });
+
+    it("un descalificado no recibe su puesto, y quienes se fueron no cuentan entre los que juegan", async () => {
+      const [manu, lucio, eva] = [await user("Manu"), await user("Lucio"), await user("Eva")];
+      const cat = await prisma.activityCategory.create({ data: { slug: "gym", name: "Gimnasio" } });
+      const g = await prisma.group.create({ data: { name: "Los Bravos", timezone: TZ, members: { create: [{ userId: manu.id, role: "admin" }, { userId: lucio.id, role: "member" }] } } });
+      const s = await prisma.season.create({
+        data: {
+          groupId: g.id, name: "Temporada Verano",
+          startDate: localDateToDbDate("2026-11-02"), endDate: localDateToDbDate("2026-11-29"),
+          members: { create: [{ userId: manu.id }, { userId: lucio.id, disqualifiedAt: MONDAY }, { userId: eva.id, leftAt: MONDAY }] },
+        },
+      });
+      const zero = { daysTrained: 1, activities: 1, minutes: 45, weeksGoalMet: 0, currentStreak: 0, bestStreak: 0 };
+      await prisma.seasonStanding.createMany({
+        data: [
+          { seasonId: s.id, userId: manu.id, rank: 1, points: 23, ...zero },
+          { seasonId: s.id, userId: lucio.id, rank: 2, points: 0, state: "disqualified", ...zero },
+          { seasonId: s.id, userId: eva.id, rank: 2, points: 23, state: "left", ...zero },
+        ],
+      });
+      for (const u of [manu, lucio]) {
+        await prisma.activity.create({ data: { userId: u.id, activityCategoryId: cat.id, startedAt: zonedToUtc("2026-11-03", "18:00", TZ), durationMinutes: 45 } });
+      }
+      await sendWeeklyDigests(MONDAY);
+      const text = new Map(send.mock.calls.map(([p]) => [p.to, p.text as string]));
+      expect(text.get(manu.email)).toContain("Temporada Verano (Los Bravos): 1.º de 1, 23 puntos");
+      expect(text.get(lucio.email)).toContain("Registraste 1 entrenamiento");
+      expect(text.get(lucio.email)).not.toContain("Temporada Verano");
+    });
+
+    it("cada modo cuenta solo lo que se ve; terminada sin publicar, nada", async () => {
+      const text = async (mode: "all" | "chase" | "hidden", moment: Moment = "live") => {
+        await resetDb();
+        send.mockClear();
+        const { users, gym } = await blindSeason(mode, moment);
+        const day = moment === "live" ? "2026-11-10" : "2026-11-24";
+        await prisma.activity.create({ data: { userId: users.fede.id, activityCategoryId: gym.id, startedAt: zonedToUtc(day, "10:00", TZ), durationMinutes: 45 } });
+        await sendWeeklyDigests(new Date(moment === "live" ? "2026-11-16T12:30:00Z" : "2026-11-30T12:30:00Z"));
+        return send.mock.calls.map(([p]) => p).find((p) => p.to === users.fede.email)!.text as string;
+      };
+      expect(await text("all")).toContain("Verano (Los Bravos): 3.º de 4, 63331 puntos");
+      const chase = await text("chase");
+      expect(chase).toContain("Verano (Los Bravos): 3.º de 4, 63331 puntos, a 8896 de Nacho");
+      expect(leaked(chase, [POINTS.flor, POINTS.nacho, POINTS.maca])).toEqual([]);
+      const hidden = await text("hidden");
+      expect(hidden).toContain("Verano (Los Bravos): 63331 puntos");
+      expect(hidden).not.toMatch(/#\d|\d\.º/);
+      expect(await text("all", "ended")).not.toContain("Verano");
+      expect(await text("all", "closed")).not.toContain("Verano");
+    });
+
+    it("un descalificado no recibe su puesto aunque la tabla todavía no se haya recalculado", async () => {
+      const manu = await user("Manu");
+      const cat = await prisma.activityCategory.create({ data: { slug: "gym", name: "Gimnasio" } });
+      const g = await prisma.group.create({ data: { name: "Los Bravos", timezone: TZ } });
+      const s = await prisma.season.create({
+        data: {
+          groupId: g.id, name: "Temporada Verano", startDate: localDateToDbDate("2026-11-02"), endDate: localDateToDbDate("2026-11-29"),
+          members: { create: [{ userId: manu.id, disqualifiedAt: MONDAY }] },
+        },
+      });
+      await prisma.seasonStanding.create({
+        data: { seasonId: s.id, userId: manu.id, rank: 1, points: 23, daysTrained: 1, activities: 1, minutes: 45, weeksGoalMet: 0, currentStreak: 0, bestStreak: 0 },
+      });
+      await prisma.activity.create({ data: { userId: manu.id, activityCategoryId: cat.id, startedAt: zonedToUtc("2026-11-03", "18:00", TZ), durationMinutes: 45 } });
+      expect(await sendWeeklyDigests(MONDAY)).toMatchObject({ sent: 1 });
+      expect(send.mock.calls[0][0].text).not.toContain("Temporada Verano");
     });
 
     it("resumen apagado en preferencias: no se manda", async () => {

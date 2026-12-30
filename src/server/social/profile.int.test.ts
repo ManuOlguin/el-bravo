@@ -34,6 +34,15 @@ describe("getPublicProfile", () => {
     ]);
   });
 
+  it("'Otra' se muestra con el nombre que se escribió", async () => {
+    const { ana, beto } = await setup();
+    const other = await prisma.activityCategory.create({ data: { slug: "other", name: "Otra" } });
+    await prisma.activity.create({
+      data: { userId: beto.id, activityCategoryId: other.id, customCategoryName: "Pádel", startedAt: new Date("2026-10-30T12:00:00Z"), durationMinutes: 45 },
+    });
+    expect((await getPublicProfile(ana.id, beto.id))!.recentActivities[0].categoryName).toBe("Pádel");
+  });
+
   it("conteos, relación y grupos en común", async () => {
     const { ana, beto, cat } = await setup();
     const caro = await prisma.user.create({ data: { email: "c@c.com", passwordHash: "x", name: "Caro" } });

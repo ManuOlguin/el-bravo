@@ -38,31 +38,23 @@ export function PushPromptCard({ vapidPublicKey }: { vapidPublicKey: string | nu
   };
 
   return (
-    <Card className="flex items-start gap-3 border-primary/40">
-      <span aria-hidden="true" className="text-2xl">
-        🔔
-      </span>
-      <div className="min-w-0 flex-1 space-y-2">
-        <div>
-          <p className="font-bold">¿Te avisamos?</p>
-          {state === "off" ? (
-            <p className="text-sm text-fg-muted">Cuando te pasan en el ranking, tus amigos entrenan o reaccionan a lo tuyo. Elegís qué avisos en Ajustes.</p>
-          ) : (
-            <p className="text-sm text-fg-muted">
-              En iPhone, primero instalá la app: <strong className="text-fg">Compartir → Agregar a inicio</strong>, abrila desde el ícono y activalas desde acá.
-            </p>
-          )}
-        </div>
-        <div className="flex gap-2">
-          {state === "off" && (
-            <Button size="sm" pending={pending} onClick={enable}>
-              Activar notificaciones
-            </Button>
-          )}
-          <Button size="sm" variant="ghost" onClick={dismiss}>
-            Ahora no
+    <Card as="section" label="Notificaciones">
+      <p className="text-ui-sm font-semibold">¿Activar notificaciones?</p>
+      <p className="mt-0.5 text-ui-xs text-fg-muted">
+        {state === "off"
+          ? "Para enterarte cuando te reaccionan o cambia tu puesto en la temporada."
+          : "En iPhone, primero instalá la app: Compartir → Agregar a inicio, abrila desde el ícono y activalas desde acá."}
+      </p>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        {/* Secundario: el botón principal de Inicio es "Empezar". */}
+        {state === "off" ? (
+          <Button size="sm" variant="secondary" pending={pending} onClick={() => enable("Listo. En Ajustes elegís cuáles.")}>
+            Activar
           </Button>
-        </div>
+        ) : null}
+        <Button size="sm" variant="plain" onClick={dismiss}>
+          Ahora no
+        </Button>
       </div>
     </Card>
   );

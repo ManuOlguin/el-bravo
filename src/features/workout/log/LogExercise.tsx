@@ -1,0 +1,152 @@
+"use client";
+import { useState } from "react";
+import { ActionMenu, Button, cn, toast, type ActionMenuItem } from "@/src/components/ui";
+import { ExerciseNameButton } from "@/src/features/exercises";
+import { isPendingExerciseId } from "@/src/features/routines-share/match";
+import { DropRows, NoWeight } from "../DropRows";
+import { setLabels, type PreviousSetLike } from "../format";
+import { SetKindSheet } from "../SetKindSheet";
+import { SetNumberField } from "../SetNumberField";
+import { logColumns, setField } from "../set-row-style";
+import { isEmptySet, type ExerciseDraft, type SetDraft, type WorkoutAction } from "../state";
+
+type Props = {
+  exercise: ExerciseDraft;
+  previous?: PreviousSetLike[];
+  dispatch: React.Dispatch<WorkoutAction>;
+  /** Ejecuta el cambio y muestra un toast con "Deshacer". */
+  undoable(action: WorkoutAction, message: string): void;
+};
+
+function LogSetRow({ exercise: ex, set, number, previous, dispatch, undoable, errorOf }: Omit<Props, "previous"> & { set: SetDraft; number: number; previous?: PreviousSetLike; errorOf(field: string): string | undefined }) {
+  const [kindOpen, setKindOpen] = useState(false);
+  // La hoja se monta recién con el primer toque: puede haber decenas de series.
+  const [mounted, setMounted] = useState(false);
+  const { name, measureType, tracksWeight } = ex.exercise;
+  const main = measureType === "duration" ? "durationSeconds" : "reps";
+  const of = `serie ${number} de ${name}`;
+  const change = (patch: Partial<Omit<SetDraft, "key">>) => dispatch({ type: "updateSet", exerciseKey: ex.key, setKey: set.key, patch });
+  const error = errorOf("weightKg") ?? errorOf(main) ?? errorOf("drops");
+  return (
+    <li>
+      <div className={logColumns}>
+        <button
+          type="button"
+          aria-label={`Tipo de la ${of}`}
+          aria-haspopup="dialog"
+          onClick={() => {
+            setMounted(true);
+            setKindOpen(true);
+          }}
+          className="h-12 w-11 rounded-xl font-number text-ui-sm"
+        >
+          {setLabels(ex.sets)[number - 1]}
+        </button>
+        {tracksWeight ? (
+          <SetNumberField label={`Kilos, ${of}`} decimals value={set.weightKg} placeholder={previous?.weightKg} invalid={!!errorOf("weightKg")} onChange={(weightKg) => change({ weightKg })} className={setField()} />
+        ) : (
+          <NoWeight />
+        )}
+        <SetNumberField
+          label={`${main === "reps" ? "Repeticiones" : "Segundos"}, ${of}`}
+          value={set[main]}
+          placeholder={previous?.[main]}
+          invalid={!!errorOf(main)}
+          onChange={(v) => change({ [main]: v })}
+          className={setField()}
+        />
+      </div>
+      {error && (
+        <p role="alert" className="py-1 text-right text-ui-xs font-semibold text-danger-text">
+          {error}
+        </p>
+      )}
+      {set.kind === "drop" && (
+        <DropRows
+          log
+          setNumber={number}
+          exerciseName={name}
+          measure={measureType === "duration" ? "duration" : "reps"}
+          tracksWeight={tracksWeight}
+          drops={set.drops}
+          previous={previous?.drops}
+          onChange={(drops) => change({ drops })}
+        />
+      )}
+      {mounted && (
+        <SetKindSheet
+          open={kindOpen}
+          title={`Serie ${number} · ${name}`}
+          value={set.kind}
+          onPick={(kind) => change({ kind })}
+          onRemove={() => undoable({ type: "removeSet", exerciseKey: ex.key, setKey: set.key }, `Quitaste la serie ${number}.`)}
+          onClose={() => setKindOpen(false)}
+        />
+      )}
+    </li>
+  );
+}
+
+/** Un ejercicio de un entrenamiento que ya pasó: sus series, sin cronómetro ni tildes. Todo lo cargado cuenta como hecho. */
+export function LogExercise({
+  exercise: ex,
+  index,
+  count,
+  errorIndex,
+  errors,
+  previous,
+  dispatch,
+  undoable,
+}: Props & {
+  index: number;
+  count: number;
+  /** Su lugar en lo que se manda: los ejercicios vacíos no van, y los errores vienen numerados sin ellos. */
+  errorIndex: number;
+  errors: Record<string, string[]>;
+}) {
+  const { name, id, measureType } = ex.exercise;
+  const sent = ex.sets.filter((s) => !isEmptySet(s));
+  const move = (dir: -1 | 1) => {
+    dispatch({ type: "moveExercise", key: ex.key, dir });
+    toast(`${dir < 0 ? "Subiste" : "Bajaste"} ${name}.`);
+  };
+  const items: ActionMenuItem[] = [
+    ...(index > 0 ? [{ id: "up", label: "Subir", onSelect: () => move(-1) }] : []),
+    ...(index < count - 1 ? [{ id: "down", label: "Bajar", onSelect: () => move(1) }] : []),
+    { id: "remove", label: "Quitar", danger: true, onSelect: () => undoable({ type: "removeExercise", key: ex.key }, `Quitaste ${name}.`) },
+  ];
+  return (
+    <section aria-label={name} className="rounded-card bg-surface-1 px-2.5 pt-4 pb-3">
+      <div className="flex items-start gap-2 pl-1">
+        <h3 className="min-w-0 flex-1 font-title text-ui-md break-words">{isPendingExerciseId(id) ? name : <ExerciseNameButton exerciseId={id} name={name} />}</h3>
+        <ActionMenu label={`Opciones de ${name}`} title={name} items={items} className="-mt-3" />
+      </div>
+      <div aria-hidden="true" className={cn(logColumns, "mt-1 text-[length:min(var(--text-ui-xs),15px)] text-fg-muted")}>
+        <span />
+        <span className="text-center">Kilos</span>
+        <span className="text-center">{measureType === "duration" ? "Seg." : "Reps"}</span>
+      </div>
+      <ul className="mt-1 grid grid-cols-1 gap-1.5">
+        {ex.sets.map((set, i) => (
+          <LogSetRow
+            key={set.key}
+            exercise={ex}
+            set={set}
+            number={i + 1}
+            previous={previous?.[i]}
+            dispatch={dispatch}
+            undoable={undoable}
+            errorOf={(field) => {
+              const j = sent.indexOf(set);
+              const at = `exercises.${errorIndex}.sets.${j}.${field}`;
+              return j < 0 ? undefined : Object.entries(errors).find(([k]) => k === at || k.startsWith(`${at}.`))?.[1][0];
+            }}
+          />
+        ))}
+      </ul>
+      <Button variant="plain" size="sm" icon="plus" fullWidth className="mt-1.5" aria-label={`Agregar una serie a ${name}`} onClick={() => dispatch({ type: "addSet", exerciseKey: ex.key })}>
+        Serie
+      </Button>
+    </section>
+  );
+}

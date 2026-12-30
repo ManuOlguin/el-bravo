@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { LoginForm } from "@/src/features/account/AuthForms";
 
-export const metadata: Metadata = { title: "Iniciar sesión" };
+export const metadata: Metadata = { title: "Ingresar" };
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string; expired?: string }> }) {
   const { next, expired } = await searchParams;

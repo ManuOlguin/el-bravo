@@ -1,14 +1,24 @@
 import { NextResponse } from "next/server";
+import { resumeDeletedAccounts } from "@/src/server/account/delete";
 import { isAuthorizedCron } from "@/src/server/http/cron-auth";
-import { finalizeDueSeasons } from "@/src/server/seasons/lifecycle";
+import { finalizeDueSeasons, publishUntouchedSeasons } from "@/src/server/seasons/lifecycle";
 
-// Cron diario (D3): finaliza y publica las temporadas `auto` que ya terminaron en la zona de su grupo.
+// Cron diario (D3): cierra las temporadas que ya terminaron en la zona de su grupo, y publica las que ningún admin tocó en 7 días.
+// Después termina las cuentas borradas a medias.
 // Vercel manda `Authorization: Bearer $CRON_SECRET` si la variable está definida (W3 agrega el schedule en vercel.json).
+
+export const maxDuration = 300; // borrar los archivos de una cuenta puede tardar
 
 export async function GET(req: Request) {
   if (!isAuthorizedCron(req.headers.get("authorization"))) {
     return NextResponse.json({ error: "No autorizado" }, { status: 401 });
   }
   const finalized = await finalizeDueSeasons();
-  return NextResponse.json({ ok: true, finalized });
+  const published = await publishUntouchedSeasons();
+  // Termina las cuentas borradas a las que les quedó algo. Va al final: si falla, lo demás ya está hecho.
+  const accounts = await resumeDeletedAccounts().catch((e) => {
+    console.error("[cron seasons] cuentas borradas", e);
+    return null;
+  });
+  return NextResponse.json({ ok: true, finalized, published, accounts });
 }

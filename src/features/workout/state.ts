@@ -11,6 +11,7 @@ import type { ExerciseSummary } from "@/src/features/exercises/types";
 import { activityInputSchema, type ActivityInput } from "@/src/schemas/workout";
 import { routineInputSchema, type RoutineForEditor, type RoutineInput } from "@/src/schemas/routine";
 import type { z } from "zod";
+import { addPause, cleanPauses, closePause, mergePauses, openPause, pausedMs, pausesOf, samePauses, type Pause } from "./pause";
 
 export type SetKind = "warmup" | "approach" | "normal" | "drop" | "failure";
 
@@ -50,20 +51,31 @@ export type WorkoutDraft = {
   routineId: string | null;
   routineName: string;
   activityCategoryId: string | null;
+  /** Qué hiciste, si elegiste "Otra". */
+  customCategoryName: string;
   localDate: string;
   localTime: string;
   durationMinutes: number | null;
   notes: string;
+  /** Lo que ven los amigos. En vivo se escribe después, en el resumen. */
+  publicNote: string;
   startedAtMs: number | null;
+  /** Pausas del entrenamiento en vivo. Falta en los borradores guardados antes de que existieran. */
+  pauses?: Pause[];
   exercises: ExerciseDraft[];
+  /** Se cargó una rutina cuando ya había ejercicios. */
+  mixed?: boolean;
 };
 
 type FieldValues = {
   activityCategoryId: string | null;
+  /** Qué hiciste, si elegiste "Otra". */
+  customCategoryName: string;
   localDate: string;
   localTime: string;
   durationMinutes: number | null;
   notes: string;
+  publicNote: string;
   routineName: string;
 };
 
@@ -75,11 +87,21 @@ export type WorkoutAction =
   | { type: "updateExercise"; key: string; patch: Partial<Pick<ExerciseDraft, "notes" | "restSeconds">> }
   | { type: "addSet"; exerciseKey: string }
   | { type: "removeSet"; exerciseKey: string; setKey: string }
+  /** "Deshacer" una quita. `before`: las claves de los que tenía adelante, para volver a su lugar aunque la lista haya cambiado. */
+  | { type: "restoreExercise"; exercise: ExerciseDraft; before: string[] }
+  | { type: "restoreSet"; exerciseKey: string; set: SetDraft; before: string[] }
   | { type: "updateSet"; exerciseKey: string; setKey: string; patch: Partial<Omit<SetDraft, "key">> }
   | { type: "toggleSetDone"; exerciseKey: string; setKey: string; nowMs: number }
   | { [F in keyof FieldValues]: { type: "setField"; field: F; value: FieldValues[F] } }[keyof FieldValues]
   | { type: "loadRoutine"; routine: RoutineForEditor; replace?: boolean }
-  | { type: "finishLive"; nowMs: number; tz: string }
+  /** Suma los ejercicios de la rutina a los que ya hay. */
+  | { type: "appendRoutine"; routine: RoutineForEditor }
+  | { type: "pause"; nowMs: number }
+  | { type: "resume"; nowMs: number }
+  /** Lo que pausó o reanudó otra pestaña. */
+  | { type: "syncPauses"; pauses: Pause[] }
+  /** `minutes`: la duración cargada a mano (vale tal cual); si falta, se cuenta hasta `nowMs` sin las pausas. */
+  | { type: "finishLive"; nowMs: number; tz: string; minutes?: number }
   | { type: "replace"; draft: WorkoutDraft };
 
 export const DEFAULT_REST_SECONDS = 90;
@@ -115,10 +137,17 @@ const emptySet = (exercise: ExerciseSummary, completed: boolean): SetDraft => ({
 export const isBlank = (s: DropStep) => s.reps === null && s.durationSeconds === null && s.weightKg === null;
 
 /** Serie sin nada cargado (tampoco en sus bajadas, si es un dropset). */
-const isEmptySet = (s: SetDraft) => isBlank(s) && (s.kind !== "drop" || s.drops.every(isBlank));
+export const isEmptySet = (s: SetDraft) => isBlank(s) && (s.kind !== "drop" || s.drops.every(isBlank));
 
 /** En `log` todas las series cuentan como hechas; en `live` hay que tildarlas. */
 const setsStartCompleted = (mode: WorkoutMode) => mode === "log";
+
+/** Repone solo lo quitado, detrás del más cercano de los que tenía adelante. Si ya está, no hace nada. */
+function putBack<T extends { key: string }>(list: T[], item: T, before: string[]): T[] {
+  if (list.some((x) => x.key === item.key)) return list;
+  const at = list.findLastIndex((x) => before.includes(x.key)) + 1;
+  return [...list.slice(0, at), item, ...list.slice(at)];
+}
 
 function mapExercise(s: WorkoutDraft, key: string, fn: (e: ExerciseDraft) => ExerciseDraft): WorkoutDraft {
   let changed = false;
@@ -213,14 +242,19 @@ export function workoutReducer(s: WorkoutDraft, a: WorkoutAction): WorkoutDraft 
       });
     case "removeSet":
       return mapExercise(s, a.exerciseKey, (e) => ({ ...e, sets: e.sets.filter((set) => set.key !== a.setKey) }));
+    case "restoreExercise":
+      return { ...s, exercises: putBack(s.exercises, a.exercise, a.before) };
+    case "restoreSet":
+      return mapExercise(s, a.exerciseKey, (e) => ({ ...e, sets: putBack(e.sets, a.set, a.before) }));
     case "updateSet":
       return mapSet(s, a.exerciseKey, a.setKey, (set) => {
         const next = { ...set, ...a.patch };
         // Al pasar a drop aparece una bajada para completar.
         return a.patch.kind === "drop" && next.drops.length === 0 ? { ...next, drops: [blankDrop()] } : next;
       });
-    case "toggleSetDone":
-      return mapSet(s, a.exerciseKey, a.setKey, (set, i, all) => {
+    case "toggleSetDone": {
+      const wasDone = s.exercises.find((e) => e.key === a.exerciseKey)?.sets.find((x) => x.key === a.setKey)?.completed;
+      const next = mapSet(s, a.exerciseKey, a.setKey, (set, i, all) => {
         if (set.completed) return { ...set, completed: false, completedAt: null };
         // Serie vacía: toma los valores de la anterior (los "objetivos" que el usuario ve arriba).
         const prev = i > 0 ? all[i - 1] : null;
@@ -228,16 +262,49 @@ export function workoutReducer(s: WorkoutDraft, a: WorkoutAction): WorkoutDraft 
         const drops = isEmptySet(set) && set.kind === "drop" && prev?.kind === "drop" ? { drops: prev.drops } : {};
         return { ...set, ...values, ...drops, completed: true, completedAt: a.nowMs };
       });
+      // Tildar una serie es volver a entrenar: la pausa termina ahí. Destildar es corregir y no la toca.
+      const pauses = pausesOf(s);
+      return wasDone === false && openPause(pauses) ? { ...next, pauses: closePause(pauses, a.nowMs) } : next;
+    }
     case "setField":
       return { ...s, [a.field]: a.value };
     case "loadRoutine": {
       if (s.exercises.length > 0 && !a.replace) return s;
       return {
         ...s,
+        mixed: false,
         routineId: a.routine.id,
         routineName: a.routine.name,
         exercises: a.routine.exercises.map((r) => exerciseFromRoutine(r, s.mode)),
       };
+    }
+    case "appendRoutine": {
+      // Un entrenamiento guarda una sola rutina: si ya había ejercicios cargados, queda la que estaba (o ninguna).
+      const first = s.exercises.length === 0;
+      return {
+        ...s,
+        mixed: !first,
+        routineId: first ? a.routine.id : s.routineId,
+        routineName: first ? a.routine.name : s.routineName,
+        exercises: [...s.exercises, ...a.routine.exercises.map((r) => exerciseFromRoutine(r, s.mode))],
+      };
+    }
+    case "pause": {
+      // Solo un entrenamiento en vivo ya empezado.
+      if (s.mode !== "live" || s.startedAtMs === null) return s;
+      const pauses = pausesOf(s);
+      const next = addPause(pauses, a.nowMs);
+      return next === pauses ? s : { ...s, pauses: next };
+    }
+    case "resume": {
+      const pauses = pausesOf(s);
+      const next = closePause(pauses, a.nowMs);
+      return next === pauses ? s : { ...s, pauses: next };
+    }
+    case "syncPauses": {
+      const pauses = pausesOf(s);
+      const next = mergePauses(pauses, cleanPauses(a.pauses));
+      return samePauses(pauses, next) ? s : { ...s, pauses: next };
     }
     case "finishLive": {
       const start = s.startedAtMs ?? a.nowMs;
@@ -245,9 +312,12 @@ export function workoutReducer(s: WorkoutDraft, a: WorkoutAction): WorkoutDraft 
       const exercises = s.exercises
         .map((e) => ({ ...e, sets: e.sets.filter((set) => set.completed) }))
         .filter((e) => e.sets.length > 0);
+      // El tiempo en pausa no cuenta. La pausa que sigue abierta se corta en el fin elegido.
+      // La duración corregida a mano vale tal cual: puede pasar el reloj (arrancó la app tarde).
+      const minutes = a.minutes ?? (a.nowMs - start - pausedMs(pausesOf(s), start, a.nowMs)) / 60_000;
       return {
         ...s,
-        durationMinutes: Math.max(1, Math.round((a.nowMs - start) / 60_000)),
+        durationMinutes: Math.max(1, Math.round(minutes)),
         localDate: localDateOf(startDate, a.tz),
         localTime: localTimeOf(startDate, a.tz),
         exercises,
@@ -267,10 +337,12 @@ export function newDraft(mode: WorkoutMode, now: { localDate: string; localTime:
     routineId: null,
     routineName: "",
     activityCategoryId: null,
+    customCategoryName: "",
     localDate: now.localDate,
     localTime: now.localTime,
     durationMinutes: null,
     notes: "",
+    publicNote: "",
     startedAtMs: mode === "live" ? (now.nowMs ?? null) : null,
     exercises: [],
   };
@@ -293,10 +365,12 @@ export function draftFromActivity(input: ActivityInput & { id: string }, exercis
     routineId: input.routineId ?? null,
     routineName: "",
     activityCategoryId: input.activityCategoryId,
+    customCategoryName: input.customCategoryName ?? "",
     localDate: input.localDate,
     localTime: input.localTime,
     durationMinutes: input.durationMinutes,
     notes: input.notes ?? "",
+    publicNote: input.publicNote ?? "",
     startedAtMs: null,
     exercises: input.exercises.flatMap((e) => {
       const exercise = exercises.get(e.exerciseId);
@@ -356,11 +430,13 @@ function dropsOf(e: ExerciseDraft, s: SetDraft, keepBlank: boolean): DropStep[] 
   return drops.length ? drops : undefined;
 }
 
-export function toActivityInput(d: WorkoutDraft): ActivityInput {
+/** `needsName`: la actividad elegida es "Otra", que pide decir qué hiciste. */
+export function toActivityInput(d: WorkoutDraft, { needsName = false }: { needsName?: boolean } = {}): ActivityInput {
   const missing: Record<string, string[]> = {};
-  if (!d.activityCategoryId) missing.activityCategoryId = ["Elegí qué hiciste"];
+  if (!d.activityCategoryId) missing.activityCategoryId = ["Elegí qué hiciste."];
+  if (needsName && !d.customCategoryName?.trim()) missing.customCategoryName = ["Escribí qué hiciste."];
   if (d.durationMinutes === null || !Number.isFinite(d.durationMinutes) || d.durationMinutes < 1) {
-    missing.durationMinutes = ["Indicá cuánto duró"];
+    missing.durationMinutes = ["Falta la duración."];
   }
   if (Object.keys(missing).length) throw new WorkoutDraftError(missing);
 
@@ -387,10 +463,14 @@ export function toActivityInput(d: WorkoutDraft): ActivityInput {
   const parsed = activityInputSchema.safeParse({
     clientRequestId: d.clientRequestId,
     activityCategoryId: d.activityCategoryId,
+    // `?.`: un borrador guardado en el teléfono antes de este cambio no trae el campo.
+    customCategoryName: d.customCategoryName?.trim() || null,
     localDate: d.localDate,
     localTime: d.localTime,
     durationMinutes: d.durationMinutes,
-    notes: d.notes.trim() || null,
+    // En vivo no se mandan las notas, que se escriben después, en el resumen: `undefined` deja las que haya.
+    // `?.`: un borrador guardado antes de este cambio no trae el campo.
+    ...(d.mode === "live" ? {} : { notes: d.notes.trim() || null, publicNote: d.publicNote?.trim() || null }),
     routineId: d.routineId,
     exercises,
   });

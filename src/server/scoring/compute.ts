@@ -20,6 +20,11 @@ export function dayPoints(r: SeasonRules, minutes: number): number {
   return r.dayBasePoints + Math.round(r.timePointsFactor * Math.log2(1 + m / r.timeCurveMinutes));
 }
 
+/** Los días que pide esa semana: una cortada (la primera o la última) pide solo los que entran. La única cuenta de toda la app. */
+export function weekTarget(r: Pick<SeasonRules, "weeklyGoal" | "startDate" | "endDate">, weekKey: string): number {
+  return Math.min(r.weeklyGoal, daysInWeekWithin(weekKey, r.startDate, r.endDate));
+}
+
 const KIND_ORDER = { workout: 0, weekly_goal: 1, streak: 2, active_streak: 3, award: 4 } as const;
 
 export function computeSeasonScores(r: SeasonRules, memberIds: string[], activities: ScoringActivity[], now: Date): SeasonScores {
@@ -88,7 +93,7 @@ export function computeSeasonScores(r: SeasonRules, memberIds: string[], activit
     let activeStreak = 0;
     let weeksGoalMet = 0;
     for (const weekKey of lastDay >= r.startDate ? weekKeysBetween(r.startDate, lastDay) : []) {
-      const target = Math.min(r.weeklyGoal, daysInWeekWithin(weekKey, r.startDate, r.endDate));
+      const target = weekTarget(r, weekKey);
       const days = daysByWeek.get(weekKey) ?? 0;
       const goalMet = target > 0 && days >= target;
       const finished = addDays(weekKey, 6) < today || today > r.endDate;

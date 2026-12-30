@@ -7,6 +7,7 @@ export const uploadTargetSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("activity"), activityId: id }),
   z.object({ kind: z.literal("avatar") }),
   z.object({ kind: z.literal("group"), groupId: id }),
+  z.object({ kind: z.literal("report") }),
 ]);
 
 export const uploadFileSchema = z.object({

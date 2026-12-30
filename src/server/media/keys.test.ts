@@ -75,5 +75,7 @@ describe("media keys", () => {
     expect(isOwnKeyFor({ kind: "avatar", userId: "u1" }, "avatars/u1/abc.jpg")).toBe(true);
     expect(isOwnKeyFor({ kind: "avatar", userId: "u1" }, "avatars/u10/abc.jpg")).toBe(false);
     expect(isOwnKeyFor({ kind: "group", groupId: "g1" }, "groups/g1/x_Y-9.png")).toBe(true);
+    expect(isOwnKeyFor({ kind: "report", userId: "u1" }, "reports/u1/abc.webp")).toBe(true);
+    expect(isOwnKeyFor({ kind: "report", userId: "u1" }, "reports/u2/abc.webp")).toBe(false);
   });
 });

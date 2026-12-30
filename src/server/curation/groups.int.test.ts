@@ -51,4 +51,17 @@ describe("loadCurationGroups", () => {
     expect(groups[0].aiCount).toBe(1);
     expect(groups[0].hash).toMatch(/^[0-9a-f]{64}$/);
   });
+
+  it("nombra a quien lo creó con personName: cuenta eliminada o sin nombre", async () => {
+    const gone = await prisma.user.create({ data: { email: "gone@x.test", passwordHash: "x", name: null, isActive: false, deletedAt: new Date("2026-12-28T12:00:00Z") } });
+    const nameless = await prisma.user.create({ data: { email: "nameless@x.test", passwordHash: "x", name: null } });
+    await prisma.exercise.create({ data: { slug: "a", name: "Remo Hammer", createdByUserId: gone.id } });
+    await prisma.exercise.create({ data: { slug: "b", name: "Sentadilla búlgara", createdByUserId: nameless.id } });
+    const creators = (await loadCurationGroups()).flatMap((g) => g.creators);
+    expect(creators).toHaveLength(2);
+    expect(creators).toEqual(expect.arrayContaining([
+      { id: gone.id, name: "Cuenta eliminada" },
+      { id: nameless.id, name: "Usuario" },
+    ]));
+  });
 });

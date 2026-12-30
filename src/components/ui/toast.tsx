@@ -2,6 +2,7 @@
 import { useEffect, useRef } from "react";
 import { Toaster as SonnerToaster, toast } from "sonner";
 import type { ActionResult } from "@/src/server/http/result";
+import { Icon } from "./Icon";
 
 export { toast };
 
@@ -44,11 +45,19 @@ export function Toaster() {
       <SonnerToaster
         position="top-center"
         theme="dark"
-        richColors
         closeButton
         offset={{ top: "calc(env(safe-area-inset-top) + 4rem)" }}
         mobileOffset={{ top: "calc(env(safe-area-inset-top) + 4rem)", left: "1rem", right: "1rem" }}
-        toastOptions={{ classNames: { toast: "!bg-surface-2 !border-border !text-fg !font-sans" } }}
+        icons={{ success: <Icon name="check" size={20} />, error: <Icon name="alert" size={20} />, info: <Icon name="bell" size={20} /> }}
+        toastOptions={{
+          classNames: {
+            // Claro sobre la app oscura: se distingue de cualquier módulo.
+            toast: "!rounded-key !border-0 !bg-fg !font-sans !text-ui-sm !font-semibold !text-bg",
+            description: "!text-surface-2",
+            actionButton: "!min-h-11 !bg-transparent !px-2 !text-ui-sm !font-bold !text-bg !underline !underline-offset-4",
+            closeButton: "!border-0 !bg-surface-3 !text-fg",
+          },
+        }}
       />
     </div>
   );

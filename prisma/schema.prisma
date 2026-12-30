@@ -64,6 +64,25 @@ enum ResultsReveal {
   manual
 }
 
+/// Qué puntos ajenos se ven con la temporada en curso: todos, solo los de quien tenés arriba, o ninguno.
+enum PointsVisibility {
+  all
+  chase
+  hidden
+}
+
+enum ResultsDelivery {
+  app
+  in_person
+}
+
+/// Estado de una fila de la tabla: compite, se fue (foto de sus puntos) o fue descalificado (sin puntos).
+enum StandingState {
+  active
+  left
+  disqualified
+}
+
 enum ScoreKind {
   workout
   weekly_goal
@@ -98,6 +117,13 @@ enum NotificationType {
   friend_workout
   reaction_received
   exercise_promoted // tu ejercicio propio pasó al catálogo (promovido o sinónimo de uno oficial)
+  season_rules_changed // los valores nuevos van siempre al final: así no se reescribe la tabla
+  season_closed_early
+  group_owner_changed
+  season_results_pending // solo a los admins
+  week_last_day
+  season_days_left
+  rival_close
 }
 
 enum ExerciseCurationStatus {
@@ -123,12 +149,16 @@ model User {
   photoUrl     String? @db.VarChar(2048)
   bio          String? @db.VarChar(280)
 
-  weeklyGoal   Int    @default(3)
+  weeklyGoal   Int    @default(3) // el último elegido; el que valía cada semana está en `UserWeeklyGoal`
   timezone     String @default("America/Argentina/Buenos_Aires") @db.VarChar(64)
   tokenVersion Int    @default(0)
 
   emailVerifiedAt DateTime?
   isActive        Boolean   @default(true)
+  /// Cuenta eliminada: la fila queda vacía para no romper los resultados viejos.
+  deletedAt       DateTime?
+  /// De dónde salió la zona horaria: "device" (la del teléfono) o "manual". Nulo en las cuentas anteriores.
+  timezoneSource  String?   @db.VarChar(8)
 
   createdAt DateTime  @default(now())
   updatedAt DateTime? @updatedAt
@@ -150,6 +180,20 @@ model User {
   createdExercises   Exercise[]
   reactions          Reaction[]
   devices            Device[]
+  ownedGroups        Group[]                  @relation("GroupOwner")
+  weeklyGoals        UserWeeklyGoal[]
+  problemReports     ProblemReport[]
+}
+
+/// Objetivo semanal con historial: cada fila vale desde ese lunes hasta la siguiente.
+model UserWeeklyGoal {
+  userId        String
+  effectiveFrom String @db.Char(10) // lunes "YYYY-MM-DD", en la zona de la persona
+  goal          Int
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, effectiveFrom])
 }
 
 // Dispositivos para push (web o nativo) y para el widget nativo (D12)
@@ -206,18 +250,25 @@ model Group {
   photoUrl    String? @db.VarChar(2048)
   timezone    String  @default("America/Argentina/Buenos_Aires") @db.VarChar(64)
 
-  createdBy String?
+  createdBy String? // quién lo creó; no cambia nunca
+  /// Dueño del grupo. Siempre es un miembro vigente con rol admin (lo sostiene el servidor, no la base).
+  ownerId   String?
   createdAt DateTime  @default(now())
   updatedAt DateTime? @updatedAt
+
+  /// Cualquier miembro puede ver el código e invitar. Apagado: solo los admins.
+  membersCanInvite Boolean @default(true)
 
   inviteCode          String?   @unique @db.VarChar(12)
   inviteCodeExpiresAt DateTime?
 
+  owner         User?          @relation("GroupOwner", fields: [ownerId], references: [id], onDelete: SetNull)
   members       GroupMember[]
   seasons       Season[]
   notifications Notification[]
 
   @@index([createdBy])
+  @@index([ownerId])
 }
 
 model GroupMember {
@@ -266,11 +317,23 @@ model Season {
   activeStreakBonusStep Int @default(2) // racha de semanas activas (≥ 1 día que cuenta): extra por semana seguida
   activeStreakBonusCap  Int @default(10)
 
+  // Qué se ve durante la temporada
+  pointsVisibility PointsVisibility @default(all)
+  showAwards       Boolean          @default(false) // premios a la vista en el grupo
+  showAwardPoints  Boolean          @default(false) // con sus puntos
+  showAwardLeaders Boolean          @default(false) // con quién va ganando (solo en modo `all`)
+
   // Ciclo de vida (D3)
-  resultsReveal      ResultsReveal @default(auto)
+  resultsReveal      ResultsReveal    @default(auto)
   finalizedAt        DateTime?
   resultsPublishedAt DateTime?
   lastComputedAt     DateTime?
+  /// Primera vez que un admin abrió los resultados o descargó el PDF.
+  resultsOpenedAt    DateTime?
+  resultsOpenedById  String?
+  resultsDelivery    ResultsDelivery?
+  /// Token vigente del PDF: se borra al usarlo.
+  resultsPdfNonce    String?          @db.VarChar(36)
 
   createdBy String?
   createdAt DateTime  @default(now())
@@ -294,6 +357,11 @@ model SeasonMember {
   userId   String
   joinedAt DateTime  @default(now())
   leftAt   DateTime?
+
+  /// Gana sobre `leftAt`: quien vuelve al grupo sigue descalificado hasta que se lo levanten.
+  disqualifiedAt     DateTime?
+  disqualifiedById   String?
+  disqualifiedReason String?   @db.VarChar(160)
 
   season Season @relation(fields: [seasonId], references: [id], onDelete: Cascade)
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -360,7 +428,7 @@ model ScoreEntry {
 }
 
 model SeasonStanding {
-  id            String @id @default(cuid())
+  id            String        @id @default(cuid())
   seasonId      String
   userId        String
   rank          Int
@@ -371,6 +439,8 @@ model SeasonStanding {
   weeksGoalMet  Int
   currentStreak Int
   bestStreak    Int
+  /// Quien no está `active` guarda un `rank` posterior al último, que la pantalla no muestra.
+  state         StandingState @default(active)
 
   season Season @relation(fields: [seasonId], references: [id], onDelete: Cascade)
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -538,6 +608,9 @@ model Activity {
   startedAt          DateTime // instante UTC
   durationMinutes    Int
   notes              String?  @db.Text
+  /// Lo que la persona escribe para que lo vean sus amigos con el entrenamiento. `notes` es solo para ella.
+  publicNote String? @db.VarChar(280)
+  customCategoryName String?  @db.VarChar(40) // solo con la categoría "other": el nombre que escribió la persona
   clientRequestId    String?  @unique @db.VarChar(64) // idempotencia de envíos/reintentos
 
   createdAt DateTime  @default(now())
@@ -713,4 +786,26 @@ model NotificationPreference {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@id([userId, type])
+}
+
+////////////////////
+// SOPORTE
+////////////////////
+
+/// "Contanos un problema". Se leen en /admin/reports.
+model ProblemReport {
+  id         String    @id @default(cuid())
+  userId     String?
+  text       String    @db.Text
+  route      String    @db.VarChar(512) // pantalla desde donde se reportó
+  appVersion String    @db.VarChar(40)
+  userAgent  String    @db.VarChar(512)
+  mediaKey   String?   @db.VarChar(255) // captura en el almacenamiento, si mandó una
+  createdAt  DateTime  @default(now())
+  readAt     DateTime?
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([createdAt])
 }

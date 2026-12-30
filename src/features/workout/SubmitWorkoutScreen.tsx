@@ -1,49 +1,63 @@
 "use client";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Button, LinkButton, Spinner, cn, toast } from "@/src/components/ui";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Button, Icon, InlineNotice, Spinner, cn, toast } from "@/src/components/ui";
 import { uploadPendingPhotos } from "@/src/features/media";
-import { createActivityAction, updateActivityAction } from "@/src/server/actions/activities";
-import { updateRoutineFromWorkoutAction } from "@/src/server/actions/routines";
+import { useLeaveTo, useSheetHistory } from "@/src/lib/nav/back";
 import type { ActivityInput } from "@/src/schemas/workout";
+import { createActivityAction, updateActivityAction } from "@/src/server/actions/activities";
 import { buildCelebrationSteps } from "./celebration";
-import { CelebrationSequence } from "./CelebrationSequence";
-import { CheckIcon } from "./icons";
+import { Celebration } from "./celebration/Celebration";
+import { editedText } from "./edit-text";
+import { failedPhotosText, getFailedPhotos, setFailedPhotos } from "./failed-photos";
+import { mustUpdate } from "./resend";
+import { inputSummary } from "./state";
 import type { SubmitOutcome } from "./types";
-import { WorkoutResult, type WorkoutSummaryNumbers } from "./WorkoutResult";
 
 type Phase = "saving" | "photos" | "error" | "done";
-type StepState = "pending" | "active" | "done" | "error";
+type StepState = "pending" | "active" | "done";
 
-const NETWORK_ERROR = "No pudimos conectarnos con el servidor. Revisá tu conexión y reintentá: no se va a duplicar.";
+const SAVE_ERROR = { create: "No se pudo guardar. Está a salvo en este teléfono.", edit: "No se pudo guardar. Tus cambios siguen acá." };
+
+/** Al editar no hay resumen donde avisarlo: la foto que no subió se reintenta desde el aviso. */
+function toastFailedPhotos(activityId: string, onUploaded: () => void) {
+  const files = getFailedPhotos(activityId);
+  if (files.length === 0) return;
+  toast.error(`${failedPhotosText(files.length)} El entrenamiento está guardado.`, {
+    duration: Infinity,
+    action: {
+      label: "Reintentar",
+      onClick: () => {
+        const pending = getFailedPhotos(activityId);
+        void uploadPendingPhotos(activityId, pending).then(({ failed }) => {
+          setFailedPhotos(activityId, failed);
+          if (failed.length < pending.length) onUploaded();
+          if (failed.length === 0) toast.success(pending.length === 1 ? "La foto subió." : "Las fotos subieron.");
+          else toastFailedPhotos(activityId, onUploaded);
+        });
+      },
+    },
+  });
+}
 
 function Step({ state, children }: { state: StepState; children: React.ReactNode }) {
   return (
     <li className="flex items-center gap-3">
       <span
-        className={cn(
-          "grid h-7 w-7 shrink-0 place-items-center rounded-full text-xs font-bold",
-          state === "done" && "bg-primary-gradient text-on-primary",
-          state === "active" && "bg-surface-3 text-fg",
-          state === "pending" && "bg-surface-2 text-fg-subtle",
-          state === "error" && "bg-danger/20 text-danger"
-        )}
         aria-hidden="true"
+        className={cn("grid h-7 w-7 shrink-0 place-items-center rounded-full", state === "done" ? "bg-primary text-on-primary" : "bg-surface-2 text-fg-muted")}
       >
-        {state === "done" ? <CheckIcon size={14} /> : state === "active" ? <Spinner size={14} /> : state === "error" ? "!" : "·"}
+        {state === "done" ? <Icon name="check" size={16} /> : state === "active" ? <Spinner size={14} /> : null}
       </span>
-      <span className={cn("text-sm", state === "pending" ? "text-fg-subtle" : "text-fg")}>{children}</span>
+      <span className={cn("text-ui-sm", state === "pending" && "text-fg-muted")}>{children}</span>
     </li>
   );
 }
 
 /**
- * Pantalla de envío (cubre "fix pantalla post entrenamiento"): aparece al tocar Guardar con
- * "Guardando → Calculando puntos → Subiendo fotos"; si falla, "Reintentar" reenvía con el MISMO
- * clientRequestId (no duplica) o "Volver a editar" (el borrador se conserva). Si sale bien, sube las
- * fotos y muestra el resultado: puntos por temporada e insignias afectadas.
- * Al crear (no al editar ni en un reintento que ya estaba guardado), antes del resumen pasa por la
- * secuencia de festejo (`CelebrationSequence`): una pantalla por logro.
+ * Manda el entrenamiento: "Guardando → Calculando puntos → Subiendo fotos". Si falla, avisa sobre la misma pantalla:
+ * "Reintentar" manda el MISMO `clientRequestId` (no duplica) y "Volver a editar" deja todo como estaba.
+ * Al crear pasa por el festejo; al salir va a la pantalla del entrenamiento, que hace de resumen.
  */
 export function SubmitWorkoutScreen({
   open,
@@ -51,8 +65,8 @@ export function SubmitWorkoutScreen({
   activityId: editingId,
   input,
   photos,
-  summary,
-  routine,
+  title,
+  mixedRoutines = false,
   onBackToEdit,
   onSaved,
 }: {
@@ -62,23 +76,23 @@ export function SubmitWorkoutScreen({
   activityId?: string;
   input: ActivityInput | null;
   photos: File[];
-  summary: WorkoutSummaryNumbers;
-  /** Modo en vivo: ofrece "Actualizar la rutina con estos pesos". */
-  routine?: { id: string; name: string } | null;
+  /** La rutina o la actividad: "Piernas". */
+  title: string;
+  /** No salió de una sola rutina: el resumen no ofrece cambiar ninguna. */
+  mixedRoutines?: boolean;
   onBackToEdit(): void;
   /** Se guardó (antes de subir fotos): el padre limpia el borrador. */
   onSaved?(activityId: string): void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const leaveTo = useLeaveTo();
   const router = useRouter();
   const [phase, setPhase] = useState<Phase>("saving");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState(SAVE_ERROR[kind]);
   const [outcome, setOutcome] = useState<SubmitOutcome | null>(null);
-  const [failedPhotos, setFailedPhotos] = useState<File[]>([]);
-  const [retryingPhotos, setRetryingPhotos] = useState(false);
-  const [routineState, setRoutineState] = useState<"idle" | "saving" | "done">("idle");
-  const [celebrated, setCelebrated] = useState(false);
   const started = useRef<ActivityInput | null>(null);
+  /** Todo lo que se intentó mandar desde que se abrió la pantalla. */
+  const sent = useRef<ActivityInput[]>([]);
 
   useEffect(() => {
     const d = ref.current;
@@ -87,37 +101,75 @@ export function SubmitWorkoutScreen({
     if (!open && d.open) d.close();
   }, [open]);
 
+  const steps = useMemo(
+    () =>
+      outcome && kind === "create"
+        ? buildCelebrationSteps(outcome.effects.scoring, outcome.effects.badges, outcome.celebration ?? null, outcome.replayed, outcome.updated)
+        : [],
+    [outcome, kind]
+  );
+  const summary = useMemo(() => (input ? inputSummary(input) : null), [input]);
+  const celebrating = phase === "done" && steps.length > 0 && summary !== null;
+
+  // `leaveTo` también avisa a esta capa que se cierre: la salida se hace una sola vez.
+  const leaving = useRef(false);
+  const goToSummary = useCallback(() => {
+    if (leaving.current || !outcome) return;
+    leaving.current = true;
+    if (outcome.routineGone) toast("La rutina ya no existe. El entrenamiento quedó guardado igual.", { duration: 8000 });
+    if (kind === "create") {
+      leaveTo(`/workout/${outcome.activityId}?just=1${mixedRoutines ? "&mixed=1" : ""}`);
+      return;
+    }
+    leaveTo(`/workout/${outcome.activityId}`);
+    // El último queda arriba: primero se leen los puntos y después queda el de la foto, que no se va solo.
+    toastFailedPhotos(outcome.activityId, () => router.refresh());
+    toast.success(editedText(outcome.effects.scoring), { duration: 6000 });
+  }, [leaveTo, outcome, kind, router, mixedRoutines]);
+
+  // El atrás del teléfono: guardando no hace nada, con error vuelve a editar y en el festejo va al resumen.
+  const onBack = () => {
+    if (phase === "error") onBackToEdit();
+    else if (phase === "done") goToSummary();
+  };
+  useSheetHistory(open, onBack);
+
   const submit = useCallback(
     async (body: ActivityInput) => {
       setPhase("saving");
-      setError(null);
+      const earlier = sent.current;
+      sent.current = [...earlier, body];
       let result: SubmitOutcome;
       try {
         if (kind === "edit" && editingId) {
           const r = await updateActivityAction(editingId, body);
           if (!r.ok) throw Object.assign(new Error(r.error), { userMessage: r.error });
-          result = { activityId: editingId, effects: r.data.effects, sharedDaySeasonIds: r.data.sharedDaySeasonIds, replayed: false };
+          result = { activityId: editingId, effects: r.data.effects, sharedDaySeasonIds: r.data.sharedDaySeasonIds, replayed: false, routineGone: r.data.routineGone };
         } else {
           const r = await createActivityAction(body);
           if (!r.ok) throw Object.assign(new Error(r.error), { userMessage: r.error });
           result = r.data;
+          if (mustUpdate(r.data.replayed, earlier, body)) {
+            const u = await updateActivityAction(r.data.activityId, body);
+            if (!u.ok) throw Object.assign(new Error(u.error), { userMessage: u.error });
+            result = { ...result, effects: u.data.effects, updated: true, routineGone: u.data.routineGone };
+          }
         }
       } catch (e) {
-        setError((e as { userMessage?: string }).userMessage ?? NETWORK_ERROR);
+        setError((e as { userMessage?: string }).userMessage ?? SAVE_ERROR[kind]);
         setPhase("error");
         return;
       }
       setOutcome(result);
       onSaved?.(result.activityId);
-      router.refresh();
       if (photos.length > 0) {
         setPhase("photos");
         const { failed } = await uploadPendingPhotos(result.activityId, photos);
-        setFailedPhotos(failed);
+        setFailedPhotos(result.activityId, failed);
       }
       setPhase("done");
     },
-    [kind, editingId, photos, onSaved, router]
+    [kind, editingId, photos, onSaved]
   );
 
   // Arranca el envío al abrir (una sola vez por input, aun con el doble efecto de StrictMode).
@@ -127,148 +179,59 @@ export function SubmitWorkoutScreen({
     void submit(input);
   }, [open, input, submit]);
 
-  const retryPhotos = async () => {
-    if (!outcome) return;
-    setRetryingPhotos(true);
-    const { failed } = await uploadPendingPhotos(outcome.activityId, failedPhotos);
-    setRetryingPhotos(false);
-    setFailedPhotos(failed);
-    if (failed.length === 0) toast.success("Fotos subidas");
-    else toast.error(`${failed.length === 1 ? "1 foto no se subió" : `${failed.length} fotos no se subieron`}. Probá de nuevo.`);
-  };
+  // Sin nada que festejar (al editar) va directo.
+  useEffect(() => {
+    if (phase === "done" && steps.length === 0) goToSummary();
+  }, [phase, steps, goToSummary]);
 
-  const updateRoutine = async () => {
-    if (!routine || !input) return;
-    setRoutineState("saving");
-    try {
-      const r = await updateRoutineFromWorkoutAction(routine.id, input);
-      if (r.ok) {
-        setRoutineState("done");
-        toast.success(`Actualizaste «${routine.name}»`);
-      } else {
-        setRoutineState("idle");
-        toast.error(r.error);
-      }
-    } catch {
-      setRoutineState("idle");
-      toast.error(NETWORK_ERROR);
-    }
-  };
-
-  const steps = useMemo(
-    () =>
-      outcome && kind === "create" && !outcome.replayed
-        ? buildCelebrationSteps(outcome.effects.scoring, outcome.effects.badges, outcome.celebration ?? null)
-        : [],
-    [outcome, kind]
-  );
-  const celebrating = phase === "done" && steps.length > 0 && !celebrated;
-
-  const savingState: StepState = phase === "saving" ? "active" : phase === "error" ? "error" : "done";
-  const pointsState: StepState = phase === "saving" ? "pending" : phase === "error" ? "pending" : "done";
-  const photosState: StepState = phase === "photos" ? "active" : phase === "done" ? (failedPhotos.length ? "error" : "done") : "pending";
-
+  const failed = phase === "error";
   return (
     <dialog
       ref={ref}
-      aria-label={celebrating ? "Festejo del entrenamiento" : phase === "done" ? "Resultado del entrenamiento" : "Guardando tu entrenamiento"}
-      // Mientras guarda no se puede cerrar con Esc; en error/resultado, Esc = volver/ir.
+      aria-label={celebrating ? "Festejo del entrenamiento" : "Guardando tu entrenamiento"}
       onCancel={(e) => {
         e.preventDefault();
-        if (phase === "error") onBackToEdit();
+        if (failed) onBackToEdit();
       }}
-      className="m-0 h-dvh max-h-none w-screen max-w-none overflow-y-auto bg-bg p-0 text-fg backdrop:bg-bg"
+      // Chrome cierra igual al insistir con Escape: si todavía no terminó, vuelve a abrirse.
+      onClose={() => {
+        if (open && ref.current && !ref.current.open) ref.current.showModal();
+      }}
+      className={cn(
+        "m-0 w-screen max-w-none overflow-y-auto p-0 text-fg",
+        failed ? "mt-auto h-fit max-h-dvh rounded-t-[26px] bg-surface-1 backdrop:bg-scrim/60" : "h-dvh max-h-none bg-bg backdrop:bg-bg"
+      )}
     >
-      <div className="mx-auto flex min-h-full w-full max-w-screen-sm flex-col px-4 pb-safe pt-safe">
-        {phase !== "done" ? (
-          <div className="flex flex-1 flex-col items-center justify-center gap-6 py-10">
-            {phase === "error" ? (
-              <>
-                <div className="grid h-16 w-16 place-items-center rounded-full bg-danger/15 text-3xl" aria-hidden="true">
-                  ⚠️
-                </div>
-                <div className="space-y-2 text-center">
-                  <h2 className="text-2xl font-extrabold">No se pudo guardar</h2>
-                  <p role="alert" className="text-sm text-fg-muted">
-                    {error}
-                  </p>
-                  <p className="text-xs text-fg-subtle">Tu entrenamiento sigue acá: no perdiste nada.</p>
-                </div>
-              </>
-            ) : (
-              <>
-                <Spinner size={40} className="text-primary" />
-                <h2 className="text-2xl font-extrabold">{kind === "edit" ? "Guardando los cambios…" : "Guardando tu entrenamiento…"}</h2>
-              </>
-            )}
-            <ol className="w-full max-w-xs space-y-3" aria-label="Pasos">
-              <Step state={savingState}>Guardando</Step>
-              <Step state={pointsState}>Calculando puntos</Step>
-              {photos.length > 0 && <Step state={photosState}>Subiendo fotos</Step>}
-            </ol>
-            {phase === "error" && input && (
-              <div className="flex w-full max-w-xs flex-col gap-2">
-                <Button size="lg" fullWidth onClick={() => void submit(input)}>
-                  Reintentar
-                </Button>
-                <Button size="lg" variant="ghost" fullWidth onClick={onBackToEdit}>
-                  Volver a editar
-                </Button>
-              </div>
-            )}
-          </div>
-        ) : celebrating ? (
-          <CelebrationSequence
-            steps={steps}
-            summary={summary}
-            sharedDaySeasonIds={outcome?.sharedDaySeasonIds ?? []}
-            onDone={() => setCelebrated(true)}
-          />
-        ) : (
-          outcome && (
-            <div className="py-8">
-              <WorkoutResult
-                title={kind === "edit" ? "Entrenamiento actualizado" : outcome.replayed ? "Ya estaba guardado 👌" : "¡Bien ahí! 💪"}
-                subtitle={outcome.replayed ? "El primer intento había llegado: no se duplicó." : undefined}
-                summary={summary}
-                scoring={outcome.effects.scoring}
-                badges={outcome.effects.badges}
-                sharedDaySeasonIds={outcome.sharedDaySeasonIds}
-              >
-                {failedPhotos.length > 0 && (
-                  <div role="alert" className="flex items-center justify-between gap-3 rounded-card border border-warning/40 bg-warning/10 px-4 py-3">
-                    <p className="text-sm">
-                      {failedPhotos.length === 1 ? "1 foto no se subió" : `${failedPhotos.length} fotos no se subieron`}
-                    </p>
-                    <Button size="sm" variant="secondary" pending={retryingPhotos} onClick={retryPhotos}>
-                      Reintentar fotos
-                    </Button>
-                  </div>
-                )}
-                {routine && (
-                  <Button
-                    variant="secondary"
-                    fullWidth
-                    pending={routineState === "saving"}
-                    disabled={routineState === "done"}
-                    onClick={updateRoutine}
-                  >
-                    {routineState === "done" ? "Rutina actualizada ✓" : "Actualizar la rutina con estos pesos"}
-                  </Button>
-                )}
-                <div className="flex flex-col gap-2 pt-2">
-                  <LinkButton href={`/workout/${outcome.activityId}`} size="lg" fullWidth>
-                    Ver entrenamiento
-                  </LinkButton>
-                  <LinkButton href="/home" size="lg" variant="ghost" fullWidth>
-                    Ir al inicio
-                  </LinkButton>
-                </div>
-              </WorkoutResult>
-            </div>
-          )
-        )}
-      </div>
+      {celebrating ? (
+        <div className="flex h-full flex-col pt-safe">
+          <Celebration steps={steps} summary={summary} title={title} onDone={goToSummary} />
+        </div>
+      ) : failed ? (
+        <div className="mx-auto grid max-w-screen-sm grid-cols-1 gap-2.5 px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)]">
+          <InlineNotice
+            kind="danger"
+            action={
+              <Button size="sm" onClick={() => input && void submit(input)}>
+                Reintentar
+              </Button>
+            }
+          >
+            {error}
+          </InlineNotice>
+          <Button variant="secondary" fullWidth onClick={onBackToEdit}>
+            Volver a editar
+          </Button>
+        </div>
+      ) : (
+        <div className="mx-auto flex min-h-full w-full max-w-screen-sm flex-col items-center justify-center gap-6 px-4 py-10">
+          <h2 className="w-full text-center font-title text-[length:min(2rem,10vw)] leading-tight break-words">{kind === "edit" ? "Guardando los cambios" : "Guardando tu entrenamiento"}</h2>
+          <ol className="grid gap-3" aria-label="Pasos">
+            <Step state={phase === "saving" ? "active" : "done"}>Guardando</Step>
+            <Step state={phase === "saving" ? "pending" : "done"}>Calculando puntos</Step>
+            {photos.length > 0 && <Step state={phase === "saving" ? "pending" : phase === "photos" ? "active" : "done"}>Subiendo fotos</Step>}
+          </ol>
+        </div>
+      )}
     </dialog>
   );
 }

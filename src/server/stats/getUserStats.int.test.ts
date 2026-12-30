@@ -4,7 +4,7 @@ import { DEFAULT_TZ, addDays, zonedToUtc } from "@/src/lib/time";
 
 vi.mock("server-only", () => ({}));
 
-import { getUserStats } from "./getUserStats";
+import { getProfileStats, getUserStats } from "./getUserStats";
 
 const NOW = zonedToUtc("2026-11-04", "12:00", DEFAULT_TZ);
 
@@ -42,6 +42,7 @@ describe("getUserStats", () => {
             { position: 0, reps: 10, weightKg: 60 },
             { position: 1, reps: 5, weightKg: 80 },
             { position: 2, reps: 20, weightKg: 100, completed: false }, // no cuenta
+            { position: 3, kind: "warmup", reps: 1, weightKg: 90 }, // el tipo de serie no importa: es el récord
           ],
         },
       },
@@ -52,13 +53,13 @@ describe("getUserStats", () => {
     });
 
     const s = await getUserStats(user.id, { now: NOW });
-    expect(s.totals).toEqual({ workouts: 2, minutes: 90, volumeKg: 1000, sets: 2 });
-    expect(s.thisWeek).toMatchObject({ weekKey: "2026-11-02", workouts: 1, goal: 2 });
+    expect(s.totals).toEqual({ workouts: 2, minutes: 90, volumeKg: 1090, sets: 3 });
+    expect(s.thisWeek).toMatchObject({ weekKey: "2026-11-02", workouts: 1, done: 1, goal: 2 });
     expect(s.activeWeeksStreak).toBe(2);
     expect(s.personalRecords).toEqual([
-      { exerciseId: bench.id, exerciseName: "Press de banca", bestWeightKg: 80, bestReps: 5, date: "2026-11-02" },
+      { exerciseId: bench.id, exerciseName: "Press de banca", bestWeightKg: 90, bestReps: 1, date: "2026-11-02" },
     ]);
-    // 60 min de banca (las 2 series completadas) → 70 % pecho, 30 % tríceps. Correr no suma músculos.
+    // 60 min de banca (las 3 series completadas) → 70 % pecho, 30 % tríceps. Correr no suma músculos.
     expect(s.muscleMinutes.groups).toEqual([
       { groupKey: "chest", minutes: 42 },
       { groupKey: "arms", minutes: 18 },
@@ -116,6 +117,38 @@ describe("getUserStats", () => {
     expect(elapsed).toBeLessThan(500);
   });
 
+  it("lee el historial del objetivo y suma juntas todas las 'Otra'", async () => {
+    const { user } = await setup();
+    const other = await prisma.activityCategory.create({ data: { slug: "other", name: "Otra" } });
+    await prisma.userWeeklyGoal.createMany({
+      data: [{ userId: user.id, effectiveFrom: "1970-01-05", goal: 1 }, { userId: user.id, effectiveFrom: "2026-11-02", goal: 4 }],
+    });
+    for (const [date, customCategoryName] of [["2026-10-28", "Pádel"], ["2026-11-03", "Bochas"]] as const) {
+      await prisma.activity.create({
+        data: { userId: user.id, activityCategoryId: other.id, customCategoryName, startedAt: zonedToUtc(date, "18:00", DEFAULT_TZ), durationMinutes: 30 },
+      });
+    }
+    vi.stubEnv("WEEK_COUNTS_DAYS_FROM", "2026-11-02");
+    const s = await getUserStats(user.id, { now: NOW });
+    vi.unstubAllEnvs();
+    expect(s.thisWeek).toMatchObject({ goal: 4, countsDays: true });
+    expect(s.currentStreakWeeks).toBe(1);
+    expect(s.byCategory).toEqual([{ categoryId: other.id, name: "Otra", workouts: 2, minutes: 60 }]);
+  });
+
+  it("la semana del registro sale de la cuenta, en la zona de la persona", async () => {
+    const { user, gym } = await setup();
+    // Domingo 1/11 a las 22:00 en Buenos Aires: ya es lunes 2 en UTC, pero la semana es la del 26/10.
+    await prisma.user.update({ where: { id: user.id }, data: { createdAt: zonedToUtc("2026-11-01", "22:00", DEFAULT_TZ) } });
+    for (const date of ["2026-11-01", "2026-11-03"]) {
+      await prisma.activity.create({ data: { userId: user.id, activityCategoryId: gym.id, startedAt: zonedToUtc(date, "22:30", DEFAULT_TZ), durationMinutes: 40 } });
+    }
+    for (const s of [await getUserStats(user.id, { now: NOW }), await getProfileStats(user.id, { now: NOW })]) {
+      expect(s.goalProgress.map((w) => [w.weekKey, w.skipped])).toEqual([["2026-10-26", true], ["2026-11-02", undefined]]);
+      expect(s.totals.workouts).toBe(2);
+    }
+  });
+
   it("usuario sin actividades", async () => {
     const { user } = await setup();
     const s = await getUserStats(user.id, { now: NOW });
@@ -124,5 +157,38 @@ describe("getUserStats", () => {
     expect(s.muscleMinutes).toEqual({ groups: [], muscles: [] });
     expect(s.goalProgress).toEqual([]);
     expect(s.weekly).toHaveLength(12);
+  });
+
+  it("los números del perfil, sin leer las series: los mismos que con todo", async () => {
+    const { user, gym, run, bench } = await setup();
+    await prisma.userWeeklyGoal.createMany({
+      data: [{ userId: user.id, effectiveFrom: "1970-01-05", goal: 1 }, { userId: user.id, effectiveFrom: "2026-10-26", goal: 2 }],
+    });
+    // Una semana sin entrenar en el medio, un día doble y más de 12 semanas: ni la racha ni las semanas son un número redondo.
+    for (const [date, time] of [["2026-06-02", "10:00"], ["2026-10-13", "18:00"], ["2026-10-27", "08:00"], ["2026-10-27", "20:00"], ["2026-10-29", "18:00"], ["2026-11-01", "23:30"], ["2026-11-02", "18:00"], ["2026-11-03", "18:00"]] as const) {
+      const a = await prisma.activity.create({
+        data: { userId: user.id, activityCategoryId: date < "2026-11" ? gym.id : run.id, startedAt: zonedToUtc(date, time, DEFAULT_TZ), durationMinutes: 47 },
+      });
+      await prisma.activityExercise.create({ data: { activityId: a.id, exerciseId: bench.id, position: 0, sets: { create: [{ position: 0, reps: 10, weightKg: 60 }] } } });
+    }
+    for (const now of [NOW, zonedToUtc("2026-11-20", "12:00", DEFAULT_TZ)]) {
+      const all = await getUserStats(user.id, { now, range: "all" });
+      const light = await getProfileStats(user.id, { now });
+      expect(all.totals).toMatchObject({ workouts: 8, minutes: 8 * 47, sets: 8 });
+      expect(light).toEqual({
+        thisWeek: all.thisWeek,
+        currentStreakWeeks: all.currentStreakWeeks,
+        perfectWeeks: all.perfectWeeks,
+        goalProgress: all.goalProgress,
+        totals: { workouts: all.totals.workouts, minutes: all.totals.minutes },
+      });
+    }
+
+    const sets = vi.spyOn((globalThis as unknown as { prisma: typeof prisma }).prisma.activitySet, "findMany");
+    await getProfileStats(user.id, { now: NOW });
+    expect(sets).not.toHaveBeenCalled();
+    await getUserStats(user.id, { now: NOW });
+    expect(sets).toHaveBeenCalledTimes(1);
+    sets.mockRestore();
   });
 });

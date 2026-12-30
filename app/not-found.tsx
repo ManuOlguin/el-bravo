@@ -6,12 +6,17 @@ export const metadata: Metadata = { title: "Página no encontrada" };
 
 export default function NotFound() {
   return (
-    <div className="mx-auto w-full max-w-screen-sm px-4 py-10">
+    <div className="flex min-h-[60dvh] flex-col justify-center">
       <EmptyState
-        icon={<span className="text-lg font-extrabold">404</span>}
+        as="h1"
+        pose="search"
         title="No encontramos esta página"
-        description="Puede que el link esté mal o que la página ya no exista."
-        action={<LinkButton href="/home">Volver al inicio</LinkButton>}
+        description="Puede que el link esté mal o que ya no exista."
+        action={
+          <LinkButton size="lg" fullWidth href="/home">
+            Volver al inicio
+          </LinkButton>
+        }
       />
     </div>
   );

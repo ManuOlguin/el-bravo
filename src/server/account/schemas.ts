@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { RESET_ERRORS } from "./reset-errors";
 
 // Schemas de cuenta (sin "server-only": los formularios pueden reutilizar los límites).
 
@@ -25,11 +26,15 @@ function supportedTimeZones() {
   return tzCache;
 }
 
+/** Dominio de los correos internos de las cuentas borradas: nadie se puede registrar con uno, o esa cuenta no se podría cerrar. */
+export const DELETED_EMAIL_DOMAIN = "elbravo.invalid";
+
 export const emailSchema = z
   .string({ error: "Ingresá tu email." })
   .trim()
   .toLowerCase()
-  .pipe(z.email({ error: "Ingresá un email válido." }).max(191, { error: "El email es demasiado largo." }));
+  .pipe(z.email({ error: "Ingresá un email válido." }).max(191, { error: "El email es demasiado largo." }))
+  .refine((email) => !email.endsWith(`@${DELETED_EMAIL_DOMAIN}`), { error: "Ingresá un email válido." });
 
 export const newPasswordSchema = z
   .string({ error: "Ingresá una contraseña." })
@@ -64,18 +69,21 @@ export const changePasswordSchema = z.object({
 
 export const forgotPasswordSchema = z.object({ email: emailSchema });
 
-export const resetPasswordSchema = z
-  .object({
-    token: z.string().trim().min(1, { error: "El link no es válido. Pedí uno nuevo." }),
-    newPassword: newPasswordSchema,
-    confirmPassword: z.string(),
-  })
-  .refine((v) => v.newPassword === v.confirmPassword, { path: ["confirmPassword"], error: "Las contraseñas no coinciden." });
+export const resetPasswordSchema = z.object({
+  token: z.string().trim().min(1, { error: RESET_ERRORS.invalid }),
+  newPassword: newPasswordSchema,
+});
 
 export const optionalUrl = z
   .string().trim().nullish()
   .transform((v) => (v ? v : null))
   .pipe(z.union([z.url({ protocol: /^https?$/, error: "Ingresá una URL válida (https://…)." }).max(2048), z.null()]));
+
+export const weeklyGoalSchema = z.coerce
+  .number({ error: "Elegí un objetivo semanal." })
+  .int({ error: "El objetivo semanal es un número entero." })
+  .min(1, { error: "El objetivo semanal va de 1 a 7 días." })
+  .max(7, { error: "El objetivo semanal va de 1 a 7 días." });
 
 export const updateProfileSchema = z.object({
   name: nameSchema,
@@ -83,11 +91,7 @@ export const updateProfileSchema = z.object({
     .string().trim().nullish()
     .transform((v) => (v ? v : null))
     .pipe(z.union([z.string().max(280, { error: "La bio tiene como máximo 280 caracteres." }), z.null()])),
-  weeklyGoal: z.coerce
-    .number({ error: "Elegí un objetivo semanal." })
-    .int({ error: "El objetivo semanal es un número entero." })
-    .min(1, { error: "El objetivo semanal va de 1 a 7 días." })
-    .max(7, { error: "El objetivo semanal va de 1 a 7 días." }),
+  weeklyGoal: weeklyGoalSchema,
   timezone: z.string().refine(isValidTimeZone, { error: "Elegí una zona horaria válida." }),
   photoUrl: optionalUrl,
 });

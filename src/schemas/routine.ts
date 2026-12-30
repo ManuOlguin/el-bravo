@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { MuscleWeight } from "@/src/components/game";
 import { MAX_DROPS, type DropStep } from "@/src/lib/sets";
 import { setKindSchema } from "./workout";
 import { MAX_ROUTINES_PER_IMPORT } from "@/src/features/routines-share/import-limits";
@@ -6,16 +7,16 @@ import { EQUIPMENT, type ExerciseSummary } from "@/src/features/exercises/types"
 
 /** Número opcional: `""`, `null` o ausente → `null`. */
 const emptyToNull = (v: unknown) => (v === "" || v === undefined ? null : v);
-const optInt = (min: number, max: number, msg?: string) =>
-  z.preprocess(emptyToNull, z.coerce.number().int().min(min, msg).max(max).nullable());
-const optNum = (min: number, max: number, msg?: string) =>
-  z.preprocess(emptyToNull, z.coerce.number().min(min, msg).max(max).nullable());
+const optInt = (min: number, max: number, minMsg?: string, maxMsg?: string) =>
+  z.preprocess(emptyToNull, z.coerce.number().int().min(min, minMsg).max(max, maxMsg).nullable());
+const optNum = (min: number, max: number, minMsg?: string, maxMsg?: string) =>
+  z.preprocess(emptyToNull, z.coerce.number().min(min, minMsg).max(max, maxMsg).nullable());
 
 /** Bajada objetivo de un dropset: sin valores obligatorios, como la serie. */
 const routineDropSchema = z.object({
-  reps: optInt(1, 1000, "Mínimo 1 repetición").default(null),
-  durationSeconds: optInt(1, 36000, "Mínimo 1 segundo").default(null),
-  weightKg: optNum(0, 1000, "El peso no puede ser negativo").default(null),
+  reps: optInt(1, 1000, "Mínimo 1 repetición", "Máximo 1000 repeticiones").default(null),
+  durationSeconds: optInt(1, 36000, "Mínimo 1 segundo", "Máximo 10 horas").default(null),
+  weightKg: optNum(0, 1000, "El peso no puede ser negativo", "Máximo 1000 kg").default(null),
 });
 
 /** Id que ya tenía en esta rutina: así conserva su historial. El servidor ignora los que no son de la rutina. */
@@ -25,17 +26,17 @@ const keptId = z.string().max(64).nullable().optional();
 export const routineSetInputSchema = z.object({
   id: keptId,
   kind: setKindSchema.default("normal"),
-  targetReps: optInt(1, 1000, "Mínimo 1 repetición").default(null),
-  targetDurationSeconds: optInt(1, 36000, "Mínimo 1 segundo").default(null),
-  targetWeightKg: optNum(0, 1000, "El peso no puede ser negativo").default(null),
-  restSeconds: optInt(0, 3600).default(null),
+  targetReps: optInt(1, 1000, "Mínimo 1 repetición", "Máximo 1000 repeticiones").default(null),
+  targetDurationSeconds: optInt(1, 36000, "Mínimo 1 segundo", "Máximo 10 horas").default(null),
+  targetWeightKg: optNum(0, 1000, "El peso no puede ser negativo", "Máximo 1000 kg").default(null),
+  restSeconds: optInt(0, 3600, "El descanso no puede ser negativo", "Descanso: máximo 1 hora").default(null),
   targetDrops: z.array(routineDropSchema).max(MAX_DROPS, `Máximo ${MAX_DROPS} bajadas`).optional(),
 });
 
 export const routineExerciseInputSchema = z.object({
   id: keptId,
   exerciseId: z.string().min(1, "Elegí un ejercicio"),
-  restSeconds: optInt(0, 3600).default(null),
+  restSeconds: optInt(0, 3600, "El descanso no puede ser negativo", "Descanso: máximo 1 hora").default(null),
   notes: z.string().trim().max(500).optional().nullable(),
   sets: z.array(routineSetInputSchema).min(1, "Agregá al menos una serie").max(30, "Máximo 30 series por ejercicio"),
 });
@@ -52,9 +53,6 @@ export const newExerciseInputSchema = z.object({
   source: z.enum(["user", "ai"]).default("user"),
 });
 export type NewExerciseInput = z.infer<typeof newExerciseInputSchema>;
-
-/** Nombre a mostrar (y a guardar en "Basada en la rutina de…") cuando el autor no tiene nombre. */
-export const FALLBACK_AUTHOR_NAME = "Usuario de El Bravo";
 
 export const ROUTINE_VISIBILITIES = ["private", "public"] as const;
 export const routineVisibilitySchema = z.enum(ROUTINE_VISIBILITIES);
@@ -80,7 +78,7 @@ export type RoutineSetInput = z.infer<typeof routineSetInputSchema>;
 export type RoutineExerciseInput = z.infer<typeof routineExerciseInputSchema>;
 export type RoutineInput = z.infer<typeof routineInputSchema>;
 
-/** Rutina lista para cargar en el editor (`WorkoutEditor` en modo plan o live). */
+/** Rutina lista para cargar en un borrador: para editarla (`RoutineEditorScreen`) o entrenarla (`LiveWorkoutScreen`). */
 export type RoutineForEditor = {
   id: string;
   name: string;
@@ -112,4 +110,6 @@ export type RoutineView = RoutineForEditor & {
   copiedFromUserName: string | null;
   owner: { id: string; name: string | null; photoUrl: string | null };
   isOwner: boolean;
+  /** Cuánto pesa cada grupo muscular: de ahí sale la portada. */
+  muscles: MuscleWeight[];
 };

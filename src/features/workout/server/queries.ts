@@ -2,8 +2,10 @@ import "server-only";
 import { prisma } from "@/src/lib/db";
 import { parseDrops } from "@/src/lib/sets";
 import type { ScoringEffect } from "@/src/server/scoring";
+import { musclesOfRoutine, routineMusclesSelect } from "@/src/server/routines/muscles";
 import { exerciseSummarySelect, toExerciseSummary } from "@/src/server/routines/service";
 import type { ExerciseSummary } from "@/src/features/exercises/types";
+import { withoutDisqualified } from "@/src/server/scoring/queries";
 import type { CategoryOption, PreviousSet } from "../types";
 
 export type { CategoryOption, PreviousSet };
@@ -64,35 +66,35 @@ export async function getExerciseSummaries(ids: string[]): Promise<Map<string, E
  * `totalBefore` es aproximado (total actual − puntos de la actividad) y `rankBefore` queda en null.
  */
 export async function currentScoringEffects(userId: string, activityId: string): Promise<ScoringEffect[]> {
-  const entries = await prisma.scoreEntry.findMany({
+  const entries = await withoutDisqualified(await prisma.scoreEntry.findMany({
     where: { activityId, kind: "workout" },
-    select: { seasonId: true, points: true, reason: true, season: { select: { name: true, groupId: true, group: { select: { name: true } } } } },
-  });
+    select: { seasonId: true, userId: true, points: true, reason: true, season: { select: { name: true, groupId: true, group: { select: { name: true } } } } },
+  }));
   if (entries.length === 0) return [];
   const standings = await prisma.seasonStanding.findMany({
-    where: { userId, seasonId: { in: entries.map((e) => e.seasonId) } },
+    where: { userId, state: "active", seasonId: { in: entries.map((e) => e.seasonId) } },
     select: { seasonId: true, points: true, rank: true },
   });
   const bySeason = new Map(standings.map((s) => [s.seasonId, s]));
-  return entries.map((e) => {
+  return entries.flatMap((e) => {
     const st = bySeason.get(e.seasonId);
-    const totalAfter = st?.points ?? e.points;
-    return {
+    if (!st) return []; // se fue: sus líneas quedan, pero no compite
+    return [{
       seasonId: e.seasonId,
       seasonName: e.season.name,
       groupId: e.season.groupId,
       groupName: e.season.group.name,
       activityPoints: e.points,
       activityReason: e.reason,
-      totalBefore: totalAfter - e.points,
-      totalAfter,
+      totalBefore: st.points - e.points,
+      totalAfter: st.points,
       rankBefore: null,
-      rankAfter: st?.rank ?? 0,
-    };
+      rankAfter: st.rank,
+    }];
   });
 }
 
-/** Todo lo que muestra `/workout/[id]` (sin permisos: los chequea la página). */
+/** Todo lo que muestra `/workout/[id]` (sin permisos ni filtro de la nota privada: eso es de `getWorkoutFor`). `null` también si la cuenta de su dueño está cerrada. */
 export async function getWorkoutDetail(activityId: string) {
   const a = await prisma.activity.findUnique({
     where: { id: activityId },
@@ -101,11 +103,14 @@ export async function getWorkoutDetail(activityId: string) {
       userId: true,
       routineId: true,
       startedAt: true,
+      createdAt: true,
       durationMinutes: true,
       notes: true,
-      user: { select: { id: true, name: true, photoUrl: true, timezone: true } },
+      publicNote: true,
+      user: { select: { id: true, name: true, photoUrl: true, timezone: true, deletedAt: true } },
+      customCategoryName: true,
       activityCategory: { select: { id: true, slug: true, name: true } },
-      routine: { select: { id: true, name: true } },
+      routine: { select: { id: true, name: true, exercises: { select: routineMusclesSelect } } },
       media: { where: { status: "ready" }, orderBy: { position: "asc" }, select: { id: true, url: true, thumbUrl: true } },
       exercises: {
         orderBy: { position: "asc" },
@@ -119,28 +124,17 @@ export async function getWorkoutDetail(activityId: string) {
           },
         },
       },
-      scoreEntries: {
-        where: { kind: "workout" },
-        select: { seasonId: true, points: true, reason: true, detail: true, season: { select: { name: true, groupId: true, group: { select: { name: true } } } } },
-      },
     },
   });
-  if (!a) return null;
+  if (!a || a.user.deletedAt) return null;
   return {
     ...a,
+    /** Con los músculos de la rutina, no los de hoy: la portada es la misma en toda la app. */
+    routine: a.routine && { id: a.routine.id, name: a.routine.name, muscles: musclesOfRoutine(a.routine.exercises) },
     exercises: a.exercises.map((e) => ({
       ...e,
       exercise: toExerciseSummary(e.exercise),
       sets: e.sets.map((s) => ({ ...s, drops: parseDrops(s.drops) })),
-    })),
-    points: a.scoreEntries.map((s) => ({
-      seasonId: s.seasonId,
-      seasonName: s.season.name,
-      groupId: s.season.groupId,
-      groupName: s.season.group.name,
-      points: s.points,
-      reason: s.reason,
-      sharedDay: isSharedDay(s.detail),
     })),
   };
 }

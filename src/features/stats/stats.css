@@ -1,0 +1,83 @@
+/* Lo que Stats dibuja y ninguna pieza trae: las semanas en cuadraditos, el calendario, las barras y las fichas de actividad. */
+.stats-title { font-size: min(2.125rem, 11vw); line-height: 1.05; }
+.stats-hero { font-size: min(4.5rem, 24vw); line-height: 0.95; color: var(--color-orange); }
+
+/* ── Tus semanas: una columna por semana y un cuadradito por día; la línea punteada es el objetivo, al 20 % (lo pidió el dueño) ── */
+.stats-key { display: flex; align-items: center; justify-content: flex-end; gap: 7px; }
+.stats-key > i { flex-shrink: 0; width: 22px; border-top: 2px dashed color-mix(in srgb, var(--color-fg) 20%, transparent); }
+.stats-chart, .stats-axis { display: grid; grid-template-columns: repeat(var(--weeks), minmax(0, 1fr)); gap: 5px; }
+.stats-chart { position: relative; }
+/* Se apilan desde abajo: el borde de arriba del cuadradito número N queda justo debajo de la línea de N días. */
+.stats-column { display: flex; flex-direction: column-reverse; gap: 3px; min-width: 0; }
+.stats-day { flex-shrink: 0; height: calc(var(--day) - 3px); border-radius: 6px; }
+.stats-day[data-state="met"] { background: linear-gradient(180deg, var(--color-orange), var(--color-orange-strong)); }
+.stats-day[data-state="partial"] { background: color-mix(in srgb, var(--color-on-tone) 24%, transparent); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--color-on-tone) 78%, transparent); }
+.stats-day[data-state="current"] { background: var(--color-orange); }
+.stats-day[data-state="missing"] { border: 2px dashed var(--color-orange); }
+.stats-flat { height: 4px; border-radius: 2px; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--color-on-tone) 55%, transparent); }
+.stats-flat[data-state="future"] { background: color-mix(in srgb, var(--color-scrim) 40%, transparent); box-shadow: none; }
+.stats-goal { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.stats-goal > path { fill: none; stroke: color-mix(in srgb, var(--color-fg) 20%, transparent); stroke-width: 2; stroke-dasharray: 5 4; vector-effect: non-scaling-stroke; }
+.stats-axis { font-size: min(var(--text-ui-xs), 7.5vw); line-height: 1.2; }
+.stats-axis > span { min-width: 0; white-space: nowrap; }
+.stats-date { display: flex; justify-content: center; font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }
+.stats-date[data-now] { color: var(--color-fg); font-weight: 800; }
+/* Con la letra grande doce fechas no entran: quedan las últimas seis semanas. */
+.stats-fit { container-type: inline-size; }
+.stats-fit > [data-weeks="few"] { display: none; }
+@container (max-width: 13rem) {
+  .stats-fit > [data-weeks="many"] { display: none; }
+  .stats-fit > [data-weeks="few"] { display: block; }
+}
+
+/* ── El mes: cada renglón es una semana. Los días se tocan en 44 px: en un teléfono angosto la tarjeta se estira hacia los bordes ── */
+.stats-calendar { padding: 12px 4px; }
+.stats-calendar-row { display: grid; grid-template-columns: repeat(7, minmax(44px, 1fr)) 26px; align-items: center; border-radius: 14px; }
+.stats-calendar-row[data-met] { background: color-mix(in srgb, var(--color-orange) 20%, transparent); }
+.stats-calendar-day { display: grid; place-items: center; width: 100%; height: 44px; font-size: min(var(--text-ui-xs), 5vw); color: var(--color-fg-muted); }
+.stats-calendar-day > span { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; }
+span.stats-calendar-day[data-out] { opacity: 0.7; }
+.stats-calendar-day[data-today] > span { box-shadow: inset 0 0 0 1.5px var(--color-fg-muted); }
+button.stats-calendar-day { font-weight: 800; color: var(--color-on-orange); }
+button.stats-calendar-day > span { background: linear-gradient(180deg, var(--color-orange), var(--color-orange-strong)); }
+button.stats-calendar-day[data-today] > span { box-shadow: 0 0 0 1.5px var(--color-fg-muted); }
+button.stats-calendar-day[aria-pressed="true"] > span { box-shadow: 0 0 0 2px var(--color-surface-1), 0 0 0 4.5px var(--color-fg); }
+.stats-calendar-mark { display: grid; place-items: center; font-size: min(var(--text-ui-xs), 3.6vw); color: var(--color-fg-muted); }
+.stats-calendar-fit { container-type: inline-size; }
+@container (max-width: 342px) {
+  /* 1rem es el margen de la pantalla, que crece con la letra: quedan 4 px a cada lado. */
+  .stats-calendar { margin-inline: calc(4px - 1rem); padding-inline: 2px; }
+}
+/* Sin lugar para la columna de la derecha: la semana cumplida ya va pintada y la cuenta está en "Ver semana por semana". */
+@media (max-width: 345px) {
+  .stats-calendar-row { grid-template-columns: repeat(7, minmax(44px, 1fr)); }
+  .stats-calendar-mark { display: none; }
+}
+
+/* ── Cuánto: una barra por semana y la línea del promedio ── */
+.stats-minutes { position: relative; display: flex; align-items: flex-end; gap: min(4px, 0.6vw); height: 112px; }
+.stats-minutes > span { flex: 1; min-width: 0; min-height: 3px; border-radius: 6px; background: var(--color-green); }
+.stats-minutes > span:last-of-type { background: linear-gradient(180deg, var(--color-primary-high), var(--color-primary-strong)); }
+.stats-minutes > i { position: absolute; left: 0; right: 0; border-top: 2px dashed var(--color-fg-muted); }
+
+/* ── Barras acostadas ── */
+.stats-track { display: block; height: 8px; margin-top: 4px; border-radius: 4px; overflow: hidden; background: color-mix(in srgb, var(--color-scrim) 40%, transparent); }
+.stats-track > span { display: block; height: 100%; min-width: 3px; border-radius: 4px; background: var(--color-green); }
+
+/* ── Qué: la ficha de una actividad se hunde como una tecla ── */
+.stats-tile { --icon-ball: var(--cover-ball); position: relative; overflow: hidden; isolation: isolate; width: 100%; min-height: 108px; padding: 12px 14px; border-radius: 22px; text-align: left; box-shadow: 0 5px 0 var(--cover-edge); transition: transform 90ms ease-out, box-shadow 90ms ease-out; }
+.stats-tile:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--cover-edge); }
+.stats-tile > svg { position: absolute; z-index: -1; right: -8px; bottom: -12px; color: var(--cover-vivid); }
+.stats-tile-soft { color: var(--cover-soft); }
+.stats-sport { --icon-ball: var(--cover-ball); display: grid; place-items: center; flex-shrink: 0; color: var(--cover-vivid); }
+
+/* ── La marca, día por día ── */
+.stats-steps { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; height: 220px; }
+.stats-steps > li { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 6px; min-width: 0; font-size: min(0.8125rem, 3.4vw); }
+.stats-steps > li > i { width: 100%; border-radius: 10px; background: var(--color-green); }
+.stats-steps > li:last-child > i { background: linear-gradient(180deg, var(--color-primary-high), var(--color-primary-strong)); }
+
+@media (max-width: 359px) {
+  .stats-chart, .stats-axis { gap: 4px; }
+  .stats-tile > svg { right: -14px; bottom: -22px; }
+}

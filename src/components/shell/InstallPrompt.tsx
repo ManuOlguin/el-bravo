@@ -1,16 +1,15 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { Button, IconButton } from "@/src/components/ui/Button";
+import { Icon } from "@/src/components/ui/Icon";
+import { useBottomInset, useHasBar } from "./BottomStack";
+import { install } from "./install";
+import { createInstallOffer } from "./install-offer";
 
-const DISMISS_KEY = "elbravo:install-dismissed-at";
-const SHOWN_KEY = "elbravo:install-shown"; // sessionStorage: una vez por sesión del navegador
-const DISMISS_MS = 30 * 24 * 60 * 60 * 1000; // 30 días
 const SHOW_DELAY_MS = 2500;
+const AFTER_SHEET_MS = 400;
 
-type BeforeInstallPromptEvent = Event & {
-  prompt(): Promise<void>;
-  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
-};
+const never = () => false;
 
 type Mode = "android" | "ios" | null;
 
@@ -33,121 +32,70 @@ function isAndroid() {
   return /Android/i.test(navigator.userAgent);
 }
 
-function wasShownThisSession() {
-  try {
-    return sessionStorage.getItem(SHOWN_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
-
-function rememberShown() {
-  try {
-    sessionStorage.setItem(SHOWN_KEY, "1");
-  } catch {
-    // Sin storage: no pasa nada, como mucho se vuelve a mostrar.
-  }
-}
-
-function wasDismissedRecently() {
-  try {
-    const at = Number(localStorage.getItem(DISMISS_KEY));
-    return Number.isFinite(at) && at > 0 && Date.now() - at < DISMISS_MS;
-  } catch {
-    return false;
-  }
-}
-
-function rememberDismiss() {
-  try {
-    localStorage.setItem(DISMISS_KEY, String(Date.now()));
-  } catch {
-    // Sin storage (modo privado): se vuelve a mostrar en la próxima visita.
-  }
-}
-
-function ShareIcon() {
-  return (
-    <svg
-      className="inline-block align-[-3px]"
-      width="16"
-      height="16"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M12 3v12" />
-      <path d="M8 7l4-4 4 4" />
-      <path d="M5 11v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8" />
-    </svg>
-  );
-}
+// Se lee al usarlo: con el almacenamiento bloqueado, ya nombrar `localStorage` falla.
+const offer = createInstallOffer(
+  { getItem: (k) => localStorage.getItem(k), setItem: (k, v) => localStorage.setItem(k, v) },
+  { getItem: (k) => sessionStorage.getItem(k), setItem: (k, v) => sessionStorage.setItem(k, v) }
+);
 
 /**
  * Tarjeta descartable para instalar la PWA.
  * Android/Chrome: usa `beforeinstallprompt`. iOS Safari: explica "Compartir → Agregar a inicio".
- * Solo en celulares (en desktop no se ofrece) y como mucho una vez por sesión del navegador.
- * Si se descarta, no vuelve a aparecer por 30 días. Nunca aparece si la app ya corre instalada.
+ * Solo en celulares, en pantallas con barra (nunca en el entrenamiento en vivo ni en otra tarea) y sin hojas abiertas.
+ * Cada cuánto, lo decide `install-offer.ts`. Nunca aparece si la app ya corre instalada.
  */
 export function InstallPrompt() {
+  const bar = useHasBar();
+  const inset = useBottomInset();
   const [mode, setMode] = useState<Mode>(null);
   const [pending, setPending] = useState(false);
-  const deferred = useRef<BeforeInstallPromptEvent | null>(null);
+
+  // Siempre, aunque la tarjeta esté descartada: la hoja "Instalar la app" también lo usa.
+  useEffect(() => install.listen(window), []);
+
+  const canPrompt = useSyncExternalStore(install.subscribe, install.canPrompt, never);
 
   useEffect(() => {
-    if (isStandalone() || wasDismissedRecently() || wasShownThisSession()) return;
+    if (!bar) return;
     const ios = isIosSafari();
-    if (!ios && !isAndroid()) return;
+    if (!ios && !(isAndroid() && canPrompt)) return;
 
-    const show = (m: Exclude<Mode, null>) => {
-      rememberShown();
-      setMode(m);
+    const show = () => {
+      if (isStandalone() || !offer.allowed()) return;
+      if (document.querySelector("dialog[open]")) return; // al cerrarse la hoja se vuelve a probar
+      offer.shown();
+      setMode(ios ? "ios" : "android");
     };
-
-    const onBeforeInstall = (e: Event) => {
-      e.preventDefault();
-      deferred.current = e as BeforeInstallPromptEvent;
-      show("android");
+    let timer = window.setTimeout(show, ios ? SHOW_DELAY_MS : 0);
+    // Con un respiro: a veces una hoja se cierra para abrir otra.
+    const retry = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(show, AFTER_SHEET_MS);
     };
-    const onInstalled = () => {
-      deferred.current = null;
-      setMode(null);
-    };
-    window.addEventListener("beforeinstallprompt", onBeforeInstall);
-    window.addEventListener("appinstalled", onInstalled);
-
-    const timer = ios ? window.setTimeout(() => show("ios"), SHOW_DELAY_MS) : undefined;
+    // `close` no sube por el documento: se lo escucha en la bajada.
+    document.addEventListener("close", retry, true);
 
     return () => {
-      window.removeEventListener("beforeinstallprompt", onBeforeInstall);
-      window.removeEventListener("appinstalled", onInstalled);
-      if (timer) window.clearTimeout(timer);
+      window.clearTimeout(timer);
+      document.removeEventListener("close", retry, true);
+      setMode(null); // se instaló, o pasaste a una pantalla de tarea: no queda esperando para volver a salir
     };
-  }, []);
+  }, [bar, canPrompt]);
 
   if (!mode) return null;
 
   const dismiss = () => {
-    rememberDismiss();
+    offer.dismissed();
     setMode(null);
   };
 
-  const install = async () => {
-    const e = deferred.current;
-    if (!e) return dismiss();
+  const accept = async () => {
     setPending(true);
     try {
-      await e.prompt();
-      const choice = await e.userChoice;
-      deferred.current = null;
-      if (choice.outcome === "accepted") setMode(null);
-      else dismiss();
+      if ((await install.prompt()) !== "accepted") offer.dismissed();
     } finally {
       setPending(false);
+      setMode(null);
     }
   };
 
@@ -155,35 +103,32 @@ export function InstallPrompt() {
     <div
       role="dialog"
       aria-labelledby="install-prompt-title"
-      className="fixed inset-x-4 bottom-[calc(env(safe-area-inset-bottom)+5.5rem)] z-50 mx-auto max-w-sm animate-modal-in rounded-card border border-border bg-surface-2 p-4 shadow-card sm:bottom-4"
+      className="fixed inset-x-4 bottom-[calc(env(safe-area-inset-bottom)+1rem)] z-50 mx-auto max-w-sm animate-modal-in rounded-card bg-surface-2 p-4 shadow-card"
+      style={inset > 0 ? { bottom: inset + 28 } : undefined}
     >
       <div className="flex items-start gap-3">
         {/* eslint-disable-next-line @next/next/no-img-element -- ícono estático chico */}
         <img src="/icons/icon-192.png" alt="" width={44} height={44} className="h-11 w-11 shrink-0 rounded-xl" />
         <div className="min-w-0 flex-1">
-          <p id="install-prompt-title" className="text-sm font-bold">
+          <p id="install-prompt-title" className="text-ui-sm font-bold">
             Instalá El Bravo en tu celular
           </p>
           {mode === "ios" ? (
-            <p className="mt-1 text-xs text-fg-muted">
-              Tocá Compartir <ShareIcon /> → <span className="font-semibold text-fg">Agregar a inicio</span>.
+            <p className="mt-1 text-ui-xs text-fg-muted">
+              Tocá Compartir <Icon name="share" size={16} className="inline-block align-[-3px]" /> → <span className="font-semibold text-fg">Agregar a inicio</span>.
             </p>
           ) : (
-            <p className="mt-1 text-xs text-fg-muted">Abrila como app, en pantalla completa y sin la barra del navegador.</p>
+            <p className="mt-1 text-ui-xs text-fg-muted">Abrila como app, en pantalla completa y sin la barra del navegador.</p>
           )}
         </div>
-        <IconButton label="Cerrar" onClick={dismiss} className="-mr-2 -mt-2 h-9 w-9">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-            <path d="M6 6l12 12M18 6L6 18" />
-          </svg>
-        </IconButton>
+        <IconButton label="Cerrar" icon="close" onClick={dismiss} className="-mr-2 -mt-2" />
       </div>
       {mode === "android" && (
-        <div className="mt-3 flex justify-end gap-2">
-          <Button variant="ghost" size="sm" onClick={dismiss}>
+        <div className="mt-3 flex flex-wrap items-start justify-end gap-2">
+          <Button variant="plain" size="sm" onClick={dismiss}>
             Ahora no
           </Button>
-          <Button size="sm" pending={pending} onClick={install}>
+          <Button size="sm" pending={pending} onClick={accept}>
             Instalar
           </Button>
         </div>

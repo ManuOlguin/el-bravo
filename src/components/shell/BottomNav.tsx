@@ -1,96 +1,62 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useState } from "react";
 import { cn } from "@/src/components/ui/cn";
-import { toast } from "@/src/components/ui/toast";
-import { NAV_ITEMS, isNavItemActive, type NavItem } from "./nav-items";
-import { NavIcon } from "./NavIcon";
+import { Icon } from "@/src/components/ui/Icon";
+import { TrainButton } from "@/src/features/train/TrainButton";
+import { TrainSheet } from "@/src/features/train/TrainSheet";
+import { HOME, NAV_ITEMS, isRoot, type NavItem } from "./nav-items";
+import { useSection } from "./useSection";
 
 const itemBase =
-  "flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[11px] font-semibold " +
-  "transition-[transform,color] duration-100 active:scale-95 " +
-  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary";
+  "flex min-h-13 min-w-0 flex-col items-center justify-end gap-[3px] rounded-xl text-[min(0.8125rem,15px,4.3vw)] leading-[1.3] " +
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fg";
 
-function Item({ item, active }: { item: NavItem; active: boolean }) {
-  if (item.primary) {
-    const circle = (
-      <span
-        className={cn(
-          "-mt-6 grid h-13 w-13 place-items-center rounded-full bg-primary-gradient text-on-primary shadow-card ring-4 ring-bg",
-          "transition-transform duration-100 group-active:scale-95"
-        )}
-      >
-        <NavIcon name={item.icon} size={26} strokeWidth={2.5} />
-      </span>
-    );
-    const label = <span className={cn("truncate", active ? "text-primary" : "text-fg-muted")}>{item.label}</span>;
-    if (!item.enabled) {
-      return (
-        <button
-          type="button"
-          aria-disabled="true"
-          title="Próximamente"
-          onClick={() => toast.info("Próximamente")}
-          className={cn(itemBase, "group opacity-50")}
-        >
-          {circle}
-          {label}
-        </button>
-      );
-    }
-    return (
-      <Link href={item.href} aria-current={active ? "page" : undefined} className={cn(itemBase, "group")}>
-        {circle}
-        {label}
-      </Link>
-    );
-  }
-
-  const content = (
-    <>
-      <NavIcon name={item.icon} />
-      <span className="max-w-full truncate">{item.label}</span>
-    </>
-  );
-
-  if (!item.enabled) {
-    return (
-      <button
-        type="button"
-        aria-disabled="true"
-        title="Próximamente"
-        onClick={() => toast.info("Próximamente")}
-        className={cn(itemBase, "text-fg-subtle opacity-50")}
-      >
-        {content}
-      </button>
-    );
-  }
-
+function TabItem({ item, active, pathname }: { item: NavItem; active: boolean; pathname: string | null }) {
   return (
     <Link
       href={item.href}
+      // Entre pestañas se reemplaza; desde Inicio se apila, para que atrás vuelva a él como estaba. Desde una interna también,
+      // y `lib/nav` la deja sobre Inicio: atrás no vuelve a la interna.
+      replace={isRoot(pathname) && pathname !== HOME}
       aria-current={active ? "page" : undefined}
-      className={cn(itemBase, active ? "text-primary" : "text-fg-muted hover:text-fg")}
+      className={cn(itemBase, active ? "font-bold text-fg" : "font-semibold text-fg-muted")}
+      onClick={(e) => {
+        // Tocar la pestaña en la que ya estás sube al principio.
+        if (pathname !== item.href) return;
+        e.preventDefault();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }}
     >
-      {content}
+      <span className={cn("grid h-[min(2rem,40px)] w-[min(3.25rem,16.25vw)] place-items-center rounded-2xl", active && "bg-surface-3")}>
+        <Icon name={item.icon} filled={active && item.icon !== "stats"} />
+      </span>
+      <span className="max-w-full truncate">{item.label}</span>
     </Link>
   );
 }
 
-/** Navegación inferior fija, solo en mobile (< sm). */
-export function BottomNav() {
+/** La barra de abajo, solo en celulares. Va adentro de `BottomStack`. */
+export function BottomNav({ flat }: { flat: boolean }) {
   const pathname = usePathname();
+  const section = useSection();
+  const [training, setTraining] = useState(false);
   return (
-    <nav
-      aria-label="Navegación principal"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface-1/95 pb-safe backdrop-blur sm:hidden"
-    >
-      <div className="mx-auto flex h-16 max-w-screen-sm items-stretch gap-1 px-2 pt-1">
-        {NAV_ITEMS.map((item) => (
-          <Item key={item.id} item={item} active={isNavItemActive(item, pathname)} />
-        ))}
-      </div>
-    </nav>
+    <>
+      <nav aria-label="Navegación principal" className="pb-safe sm:hidden">
+        <div className="mx-auto grid max-w-screen-sm grid-cols-5 items-end px-[6px] pt-2">
+          {NAV_ITEMS.map((item) =>
+            item.primary ? (
+              <TrainButton key={item.id} flat={flat} className={cn(itemBase, "group font-semibold text-fg-muted")} onOpen={() => setTraining(true)} />
+            ) : (
+              <TabItem key={item.id} item={item} active={item.id === section} pathname={pathname} />
+            )
+          )}
+        </div>
+      </nav>
+      {/* Fuera del menú: la hoja no es navegación entre secciones. */}
+      <TrainSheet open={training} onClose={() => setTraining(false)} />
+    </>
   );
 }

@@ -1,12 +1,14 @@
 import "server-only";
 import { recomputeSeasonsForChange, type ScoringEffect } from "@/src/server/scoring";
 import { recomputeUserBadges, type BadgeChange } from "@/src/server/badges";
-import { emitActivityNotifications } from "@/src/server/notifications";
+import { emitActivityNotifications, settleWeekReminder } from "@/src/server/notifications";
 
 export type ActivitySnapshot = {
   id: string;
   userId: string;
   activityCategoryId: string;
+  /** Lo escrito para "Otra". */
+  customCategoryName?: string | null;
   startedAt: Date;
   durationMinutes: number;
 };
@@ -25,6 +27,11 @@ export async function runActivityEffects(change: ActivityChange): Promise<Activi
     await emitActivityNotifications(change, effects);
   } catch (e) {
     console.error("[notifications]", e); // las notificaciones nunca rompen el guardado
+  }
+  try {
+    await settleWeekReminder(change.userId);
+  } catch (e) {
+    console.error("[notifications] week reminder", e);
   }
   return effects;
 }

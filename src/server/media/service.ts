@@ -54,6 +54,10 @@ async function authorizeTarget(target: UploadTarget): Promise<{ user: SessionUse
       const user = await requireUser();
       return { user, keyTarget: { kind: "avatar", userId: user.id } };
     }
+    case "report": {
+      const user = await requireUser();
+      return { user, keyTarget: { kind: "report", userId: user.id } };
+    }
     case "group": {
       const user = await requireGroupAdmin(target.groupId);
       return { user, keyTarget: target };
@@ -159,6 +163,9 @@ export async function confirmUpload(
     }
     return ok({ id: result.id, url }, "Foto guardada");
   }
+
+  // La captura de un reporte no reemplaza nada: su key se guarda con el reporte.
+  if (keyTarget.kind === "report") return ok({ url }, "Foto guardada");
 
   const previous =
     keyTarget.kind === "avatar"

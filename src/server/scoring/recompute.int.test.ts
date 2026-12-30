@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { resetDb, prisma } from "@/tests/setup/db";
 import { localDateToDbDate, zonedToUtc } from "@/src/lib/time";
-import { recomputeSeason, recomputeSeasonsForChange, finalizeSeason, publishSeasonResults } from "./recompute";
-import { getSeasonStandings, getActivityPoints } from "./queries";
+import { recomputeSeason, recomputeSeasonsForChange, finalizeSeason, publishSeasonResults, lockOpenSeasons, removeFromSeasons, reopenSeason } from "./recompute";
+import { getSeasonStandings, getInactiveStandings, getActivityPoints } from "./queries";
 
 const TZ = "America/Argentina/Buenos_Aires";
 // Temporada en el pasado (3 semanas completas): el resultado no depende de la fecha real en la que corre el test.
@@ -116,15 +116,159 @@ describe("recomputeSeason", () => {
     expect((await getActivityPoints([r.id])).get(r.id)).toEqual([{ seasonId: s.id, points: 0, reason: "Esta actividad no cuenta en la temporada" }]);
   });
 
-  it("un miembro que sale deja de figurar", async () => {
+  it("un miembro que sale deja de competir, y su fila queda como foto", async () => {
     const { u1, u2, gym, group } = await setup();
     const s = await makeSeason(group.id, [u1.id, u2.id], [{ id: gym.id, weight: 1 }]);
     await act(u2.id, gym.id, W1);
     await recomputeSeason(s.id);
     await prisma.seasonMember.update({ where: { seasonId_userId: { seasonId: s.id, userId: u2.id } }, data: { leftAt: new Date() } });
     await recomputeSeason(s.id);
-    expect((await getSeasonStandings(s.id)).map((r) => r.userId)).toEqual([u1.id]);
-    expect(await prisma.scoreEntry.count({ where: { userId: u2.id } })).toBe(0);
+    expect((await getSeasonStandings(s.id)).map((r) => [r.userId, r.rank])).toEqual([[u1.id, 1]]);
+    expect((await getInactiveStandings(s.id)).map((r) => [r.userId, r.points, r.state, r.rank])).toEqual([[u2.id, 23, "left", 2]]);
+  });
+});
+
+describe("fotos y descalificados", () => {
+  beforeEach(resetDb);
+
+  async function withLeft() {
+    const base = await setup();
+    const s = await makeSeason(base.group.id, [base.u1.id, base.u2.id], [{ id: base.gym.id, weight: 1 }]);
+    const w1 = await days(base.u1.id, base.gym.id, W1); // 89
+    await act(base.u2.id, base.gym.id, W1); // 23
+    await recomputeSeason(s.id);
+    await prisma.seasonMember.update({ where: { seasonId_userId: { seasonId: s.id, userId: base.u1.id } }, data: { leftAt: new Date() } });
+    await recomputeSeason(s.id);
+    return { ...base, s, w1 };
+  }
+  const photo = async (seasonId: string) => (await getInactiveStandings(seasonId)).map((r) => [r.points, r.state]);
+
+  it("la foto no se mueve con un entrenamiento nuevo, uno borrado ni un cambio de reglas", async () => {
+    const { u1, u2, gym, s, w1 } = await withLeft();
+    await act(u1.id, gym.id, W2);
+    await recomputeSeason(s.id);
+    expect(await photo(s.id)).toEqual([[89, "left"]]);
+    await prisma.activity.delete({ where: { id: w1[0].id } });
+    await recomputeSeason(s.id);
+    expect(await photo(s.id)).toEqual([[89, "left"]]);
+    await prisma.season.update({ where: { id: s.id }, data: { dayBasePoints: 20 } });
+    await recomputeSeason(s.id);
+    expect(await photo(s.id)).toEqual([[89, "left"]]);
+    expect(await standing(s.id, u2.id)).toMatchObject({ points: 33, rank: 1 }); // el activo sí se recalcula: 20 + 13
+  });
+
+  it("descalificado: 0 puntos, sus líneas quedan guardadas y no gana premios al cerrar", async () => {
+    const { u1, u2, gym, group } = await setup();
+    const s = await makeSeason(group.id, [u1.id, u2.id], [{ id: gym.id, weight: 1 }], { awards: [{ awardType: "most_days", bonusPoints: 10 }] });
+    await days(u1.id, gym.id, W1);
+    await act(u2.id, gym.id, W1);
+    await recomputeSeason(s.id);
+    await prisma.seasonMember.update({ where: { seasonId_userId: { seasonId: s.id, userId: u1.id } }, data: { leftAt: new Date(), disqualifiedAt: new Date() } });
+    await finalizeSeason(s.id, { publish: true });
+    expect(await photo(s.id)).toEqual([[0, "disqualified"]]);
+    expect(await prisma.scoreEntry.count({ where: { seasonId: s.id, userId: u1.id } })).toBe(4); // 3 días + semana
+    expect((await prisma.seasonAwardWinner.findMany()).map((w) => w.userId)).toEqual([u2.id]);
+    expect(await standing(s.id, u2.id)).toMatchObject({ points: 33, rank: 1 });
+  });
+
+  it("reabrir conserva la foto y la descalificación", async () => {
+    const { s } = await withLeft();
+    await finalizeSeason(s.id, { publish: true });
+    await reopenSeason(s.id);
+    expect(await photo(s.id)).toEqual([[89, "left"]]);
+  });
+});
+
+describe("alta automática", () => {
+  beforeEach(resetDb);
+  const DURING = zonedToUtc("2026-09-16", "12:00", TZ); // miércoles de la semana 2
+  const inGroup = (groupId: string, ...ids: string[]) => prisma.groupMember.createMany({ data: ids.map((userId) => ({ groupId, userId, role: "member" as const })) });
+
+  it("en curso: entra quien falta, con todo lo entrenado en las fechas", async () => {
+    const { u1, u2, gym, group } = await setup();
+    await inGroup(group.id, u1.id, u2.id);
+    const s = await makeSeason(group.id, [u1.id], [{ id: gym.id, weight: 1 }]);
+    await act(u1.id, gym.id, W1); // 23
+    await days(u2.id, gym.id, W1); // 89, antes de figurar en la temporada
+    await recomputeSeason(s.id, { now: DURING });
+    expect((await getSeasonStandings(s.id)).map((r) => [r.userId, r.rank, r.points])).toEqual([[u2.id, 1, 89], [u1.id, 2, 23]]);
+  });
+
+  it("vuelve quien tenía leftAt y está en el grupo; un descalificado no vuelve", async () => {
+    const { u1, u2, gym, group } = await setup();
+    await inGroup(group.id, u1.id, u2.id);
+    const s = await makeSeason(group.id, [u1.id, u2.id], [{ id: gym.id, weight: 1 }]);
+    await days(u1.id, gym.id, W1);
+    await days(u1.id, gym.id, W2);
+    const where = (userId: string) => ({ seasonId_userId: { seasonId: s.id, userId } });
+    await prisma.seasonMember.update({ where: where(u1.id), data: { leftAt: DURING } });
+    await prisma.seasonMember.update({ where: where(u2.id), data: { leftAt: DURING, disqualifiedAt: DURING } });
+    await recomputeSeason(s.id, { now: zonedToUtc(W3, "12:00", TZ) });
+    // 6 días × 23 + 2 semanas × 20 + racha 5 + racha activa 2
+    expect(await standing(s.id, u1.id)).toMatchObject({ points: 185, rank: 1 });
+    expect((await prisma.seasonMember.findUniqueOrThrow({ where: where(u1.id) })).leftAt).toBeNull();
+    expect((await prisma.seasonMember.findUniqueOrThrow({ where: where(u2.id) })).leftAt).not.toBeNull();
+    expect(await standing(s.id, u2.id)).toBeUndefined();
+  });
+
+  it("terminada o cerrada: la lista queda como estaba", async () => {
+    const { u1, u2, gym, group } = await setup();
+    await inGroup(group.id, u1.id, u2.id);
+    const s = await makeSeason(group.id, [u1.id], [{ id: gym.id, weight: 1 }]);
+    const AFTER = zonedToUtc("2026-10-01", "12:00", TZ);
+    await recomputeSeason(s.id, { now: AFTER });
+    await finalizeSeason(s.id, { publish: true, now: AFTER });
+    await recomputeSeason(s.id, { now: DURING, force: true });
+    expect(await prisma.seasonMember.count({ where: { seasonId: s.id } })).toBe(1);
+  });
+});
+
+describe("removeFromSeasons", () => {
+  beforeEach(resetDb);
+  const DURING = zonedToUtc("2026-09-16", "12:00", TZ);
+  const remove = (groupId: string, userId: string, now: Date, disqualifiedById?: string) =>
+    prisma.$transaction(async (tx) => removeFromSeasons(tx, await lockOpenSeasons(tx, groupId), userId, { now, disqualifiedById }));
+
+  async function seed(awards: { awardType: string; bonusPoints: number }[] = []) {
+    const base = await setup();
+    await prisma.groupMember.createMany({ data: [base.u1, base.u2].map((u) => ({ groupId: base.group.id, userId: u.id, role: "member" as const })) });
+    const s = await makeSeason(base.group.id, [base.u1.id, base.u2.id], [{ id: base.gym.id, weight: 1 }], { awards });
+    await days(base.u1.id, base.gym.id, W1); // 89
+    await act(base.u2.id, base.gym.id, W1); // 23
+    return { ...base, s };
+  }
+
+  it("en curso: último cálculo y foto; los demás suben", async () => {
+    const { u1, u2, group, s } = await seed(); // sin recalcular antes: la foto tiene que salir al día
+    await remove(group.id, u1.id, DURING);
+    expect((await getInactiveStandings(s.id)).map((r) => [r.userId, r.points, r.state])).toEqual([[u1.id, 89, "left"]]);
+    expect((await getSeasonStandings(s.id)).map((r) => [r.userId, r.rank, r.points])).toEqual([[u2.id, 1, 23]]);
+  });
+
+  it("por trampa: 0 puntos y queda quién lo hizo", async () => {
+    const { u1, u2, group, s } = await seed();
+    await remove(group.id, u1.id, DURING, u2.id);
+    expect((await getInactiveStandings(s.id)).map((r) => [r.points, r.state])).toEqual([[0, "disqualified"]]);
+    const m = await prisma.seasonMember.findUniqueOrThrow({ where: { seasonId_userId: { seasonId: s.id, userId: u1.id } } });
+    expect(m).toMatchObject({ disqualifiedById: u2.id, disqualifiedAt: DURING, leftAt: DURING });
+  });
+
+  it("antes de empezar, a un descalificado no se le borra la marca", async () => {
+    const { u1, group, s } = await seed();
+    await prisma.seasonMember.updateMany({ where: { seasonId: s.id, userId: u1.id }, data: { disqualifiedAt: DURING } });
+    await remove(group.id, u1.id, zonedToUtc("2026-09-01", "12:00", TZ));
+    expect(await prisma.seasonMember.findFirst({ where: { seasonId: s.id, userId: u1.id } })).toMatchObject({ disqualifiedAt: DURING });
+  });
+
+  it("antes de empezar no queda fila; después del final no cambia nada", async () => {
+    const { u1, group, s } = await seed();
+    await recomputeSeason(s.id, { now: zonedToUtc("2026-09-01", "12:00", TZ) });
+    await remove(group.id, u1.id, zonedToUtc("2026-10-01", "12:00", TZ));
+    expect(await standing(s.id, u1.id)).toBeDefined();
+    await remove(group.id, u1.id, zonedToUtc("2026-09-01", "12:00", TZ));
+    expect(await prisma.seasonMember.count({ where: { seasonId: s.id, userId: u1.id } })).toBe(0);
+    expect(await prisma.seasonStanding.count({ where: { seasonId: s.id, userId: u1.id } })).toBe(0);
+    expect(await prisma.scoreEntry.count({ where: { seasonId: s.id, userId: u1.id } })).toBe(0);
   });
 });
 
@@ -181,6 +325,9 @@ describe("recomputeSeasonsForChange", () => {
     await prisma.season.update({ where: { id: fin.id }, data: { finalizedAt: new Date() } });
     const left = await makeSeason(g3.id, [u1.id], [{ id: gym.id, weight: 1 }]);
     await prisma.seasonMember.update({ where: { seasonId_userId: { seasonId: left.id, userId: u1.id } }, data: { leftAt: new Date() } });
+    const g4 = await prisma.group.create({ data: { name: "G4", timezone: TZ } });
+    const dq = await makeSeason(g4.id, [u1.id], [{ id: gym.id, weight: 1 }]);
+    await prisma.seasonMember.update({ where: { seasonId_userId: { seasonId: dq.id, userId: u1.id } }, data: { disqualifiedAt: new Date() } });
     const a = await act(u1.id, gym.id, W1);
     expect(await recomputeSeasonsForChange({ userId: u1.id, before: null, after: snap(a) })).toEqual([]);
   });
@@ -278,5 +425,28 @@ describe("finalizeSeason / publishSeasonResults", () => {
     await publishSeasonResults(s.id);
     season = await prisma.season.findUniqueOrThrow({ where: { id: s.id } });
     expect(season.resultsPublishedAt).not.toBeNull();
+  });
+});
+
+describe("getSeasonStandings / getInactiveStandings", () => {
+  beforeEach(resetDb);
+
+  it("quien se fue o fue descalificado sale solo por la consulta aparte", async () => {
+    const { u1, u2, gym, group } = await setup();
+    const u3 = await prisma.user.create({ data: { email: "u3@x.com", passwordHash: "x", name: "Tres" } });
+    const s = await makeSeason(group.id, [u1.id, u2.id, u3.id], [{ id: gym.id, weight: 1 }]);
+    await days(u1.id, gym.id, W1);
+    await recomputeSeason(s.id);
+    expect((await getSeasonStandings(s.id)).map((r) => r.state)).toEqual(["active", "active", "active"]);
+    expect(await getInactiveStandings(s.id)).toEqual([]);
+
+    const set = (userId: string, state: "left" | "disqualified", rank: number) =>
+      prisma.seasonStanding.update({ where: { seasonId_userId: { seasonId: s.id, userId } }, data: { state, rank } });
+    await set(u1.id, "left", 4);
+    await set(u2.id, "disqualified", 5);
+    expect((await getSeasonStandings(s.id)).map((r) => r.userId)).toEqual([u3.id]);
+    const deletedAt = new Date("2026-10-01T12:00:00Z");
+    await prisma.user.update({ where: { id: u2.id }, data: { deletedAt } });
+    expect((await getInactiveStandings(s.id)).map((r) => [r.name, r.state, r.deletedAt])).toEqual([["Uno", "left", null], ["Dos", "disqualified", deletedAt]]);
   });
 });

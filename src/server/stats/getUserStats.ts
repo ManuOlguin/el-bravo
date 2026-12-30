@@ -1,7 +1,8 @@
 import "server-only";
 import { prisma } from "@/src/lib/db";
 import { parseDrops, setVolumeKg } from "@/src/lib/sets";
-import { weekKeyOf } from "@/src/lib/time";
+import { weekKeyOf, type WeekKey } from "@/src/lib/time";
+import { categoryLabel } from "@/src/server/activities/category-label";
 import {
   computeMuscleMinutes,
   computePersonalRecords,
@@ -11,24 +12,65 @@ import {
   type StatsSet,
   type UserStats,
 } from "./compute";
+import { getGoalHistory } from "./goal";
+import { weekCountsDaysFrom } from "./week-config";
+
+async function calendarOf(userId: string): Promise<{ tz: string; signupWeek: WeekKey }> {
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { timezone: true, createdAt: true } });
+  if (!user) throw new Error("Usuario inexistente");
+  return { tz: user.timezone, signupWeek: weekKeyOf(user.createdAt, user.timezone) };
+}
+
+const readActivities = (userId: string) =>
+  prisma.activity.findMany({
+    where: { userId },
+    select: { id: true, startedAt: true, durationMinutes: true, activityCategoryId: true, activityCategory: { select: { slug: true, name: true } } },
+  });
+
+export type ProfileStats = Pick<UserStats, "thisWeek" | "currentStreakWeeks" | "perfectWeeks" | "goalProgress"> & {
+  totals: Pick<UserStats["totals"], "workouts" | "minutes">;
+};
+
+/** Los números de un perfil, de siempre: los mismos que da `getUserStats` con `range: "all"`, sin leer las series. */
+export async function getProfileStats(userId: string, opts: { now?: Date } = {}): Promise<ProfileStats> {
+  const { tz, signupWeek } = await calendarOf(userId);
+  const [activities, goals] = await Promise.all([readActivities(userId), getGoalHistory(userId)]);
+  const s = computeUserStats(
+    activities.map((a) => ({
+      id: a.id,
+      startedAt: a.startedAt,
+      durationMinutes: a.durationMinutes,
+      categoryId: a.activityCategoryId,
+      categoryName: categoryLabel({ activityCategory: a.activityCategory }),
+      // Sin las series no hay kilos: por eso no salen en `ProfileStats`.
+      volumeKg: 0,
+      sets: 0,
+    })),
+    { tz, signupWeek, goals, countsDaysFrom: weekCountsDaysFrom(), now: opts.now ?? new Date(), range: "all" }
+  );
+  return {
+    thisWeek: s.thisWeek,
+    currentStreakWeeks: s.currentStreakWeeks,
+    perfectWeeks: s.perfectWeeks,
+    goalProgress: s.goalProgress,
+    totals: { workouts: s.totals.workouts, minutes: s.totals.minutes },
+  };
+}
 
 /**
  * Estadísticas personales de `userId` en SU zona horaria. Lee TODAS sus actividades (sin `take`):
  * 3 queries con `select` mínimo (actividades, series completadas, ejercicios con músculos).
  */
 export async function getUserStats(userId: string, opts: { range?: StatsRange; now?: Date } = {}): Promise<UserStats> {
-  const user = await prisma.user.findUnique({ where: { id: userId }, select: { timezone: true, weeklyGoal: true } });
-  if (!user) throw new Error("Usuario inexistente");
+  const { tz, signupWeek } = await calendarOf(userId);
 
-  const [activities, sets] = await Promise.all([
-    prisma.activity.findMany({
-      where: { userId },
-      select: { id: true, startedAt: true, durationMinutes: true, activityCategoryId: true, activityCategory: { select: { name: true } } },
-    }),
+  const [activities, sets, goals] = await Promise.all([
+    readActivities(userId),
     prisma.activitySet.findMany({
       where: { completed: true, activityExercise: { activity: { userId } } },
       select: { weightKg: true, reps: true, drops: true, activityExercise: { select: { activityId: true, exerciseId: true } } },
     }),
+    getGoalHistory(userId),
   ]);
 
   const exerciseIds = [...new Set(sets.map((s) => s.activityExercise.exerciseId))];
@@ -58,7 +100,8 @@ export async function getUserStats(userId: string, opts: { range?: StatsRange; n
     startedAt: a.startedAt,
     durationMinutes: a.durationMinutes,
     categoryId: a.activityCategoryId,
-    categoryName: a.activityCategory.name,
+    // Todas las "Otra" suman juntas: acá va el nombre de la categoría, no el que escribió cada uno.
+    categoryName: categoryLabel({ activityCategory: a.activityCategory }),
     volumeKg: perActivity.get(a.id)?.volumeKg ?? 0,
     sets: perActivity.get(a.id)?.sets ?? 0,
   }));
@@ -75,13 +118,15 @@ export async function getUserStats(userId: string, opts: { range?: StatsRange; n
   }));
 
   const base = computeUserStats(statsActivities, {
-    tz: user.timezone,
-    weeklyGoal: user.weeklyGoal,
+    tz,
+    signupWeek,
+    goals,
+    countsDaysFrom: weekCountsDaysFrom(),
     now: opts.now ?? new Date(),
     range: opts.range,
   });
 
-  const inRange = activities.filter((a) => weekKeyOf(a.startedAt, user.timezone) >= base.range.start);
+  const inRange = activities.filter((a) => weekKeyOf(a.startedAt, tz) >= base.range.start);
 
   return {
     ...base,
@@ -98,6 +143,6 @@ export async function getUserStats(userId: string, opts: { range?: StatsRange; n
         ])
       )
     ),
-    personalRecords: computePersonalRecords(statsSets, user.timezone),
+    personalRecords: computePersonalRecords(statsSets, tz),
   };
 }
