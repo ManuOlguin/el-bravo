@@ -113,7 +113,7 @@ export function GroupActivity({
         </ul>
       ) : (
         <EmptyState
-          pose="lift"
+          pose="sit"
           title="Nadie entrenó todavía"
           description={alone ? "Invitá a tus amigos y registrá tu primer entrenamiento." : "Los entrenamientos del grupo aparecen acá."}
           action={

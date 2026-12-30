@@ -8,6 +8,8 @@ import type { Badge, BadgeLevel } from "@prisma/client";
 import { runIfMain, type DataScript, type Log, type SaveRevert } from "./lib/cli";
 
 const RANKS = ["sin ganar", "Bronce", "Plata", "Oro", "Platino"];
+/** Desde una máquina lejos de la base cada consulta tarda, y el recálculo de una persona son muchas. */
+const FAR_DB_TIMEOUT_MS = 180_000;
 
 export type BadgeRanksPlan = {
   /** Insignias que no están en la base. */
@@ -82,7 +84,7 @@ export async function applyBadgeRanks(plan: BadgeRanksPlan, save: SaveRevert<Bad
   const dates = await prisma.userBadge.findMany({ select: { userId: true, badgeId: true, level: true, achievedAt: true } });
   save({ created: plan.create, badges: await catalogRows(), dates: dates.map((d) => ({ ...d, achievedAt: d.achievedAt?.toISOString() ?? null })) });
   await seedBadges(prisma);
-  for (const { id } of await people()) await recomputeUserBadges(id);
+  for (const { id } of await people()) await recomputeUserBadges(id, { timeoutMs: FAR_DB_TIMEOUT_MS });
 }
 
 /** Vuelve al catálogo anterior y recalcula con él: quien entrenó después no pierde lo que sumó. */
@@ -97,7 +99,7 @@ export async function revertBadgeRanks(data: BadgeRanksRevert, log: Log): Promis
       prisma.badgeLevel.createMany({ data: levels.map((l) => ({ ...l, badgeId: id })) }),
     ]);
   }
-  for (const { id } of await people()) await recomputeUserBadges(id);
+  for (const { id } of await people()) await recomputeUserBadges(id, { timeoutMs: FAR_DB_TIMEOUT_MS });
   // El recálculo fecha hoy lo que cambió de rango: donde quedó el de antes, vuelve su fecha.
   for (const d of data.dates) {
     await prisma.userBadge.updateMany({ where: { userId: d.userId, badgeId: d.badgeId, level: d.level }, data: { achievedAt: d.achievedAt } });

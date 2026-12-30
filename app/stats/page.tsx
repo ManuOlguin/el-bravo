@@ -43,7 +43,7 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
         </h1>
         <EmptyState
           tone="green"
-          pose="lift"
+          pose="chart"
           title="Todavía no hay nada"
           description="Con tu primer entrenamiento acá aparecen tu racha, tu tiempo y tus marcas."
           action={

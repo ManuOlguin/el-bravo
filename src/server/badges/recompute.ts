@@ -85,7 +85,8 @@ export async function planUserBadges(tx: Tx, user: { id: string; timezone: strin
  * nivel o de progreso. Determinista e idempotente. No avisa: de eso se ocupan `runActivityEffects` y `awardBadges`.
  * `sources`: recalcula solo las que salen de ahí.
  */
-export async function recomputeUserBadges(userId: string, opts: { sources?: readonly MetricSource[] } = {}): Promise<BadgeChange[]> {
+/** `timeoutMs` es para los scripts de datos, que corren lejos de la base: la app usa el de siempre. */
+export async function recomputeUserBadges(userId: string, opts: { sources?: readonly MetricSource[]; timeoutMs?: number } = {}): Promise<BadgeChange[]> {
   return prisma.$transaction(
     async (tx) => {
       // Lock por usuario: dos recálculos concurrentes se serializan y el diff queda consistente.
@@ -98,6 +99,6 @@ export async function recomputeUserBadges(userId: string, opts: { sources?: read
       }
       return changes;
     },
-    { timeout: 15000 }
+    { timeout: opts.timeoutMs ?? 15000 }
   );
 }

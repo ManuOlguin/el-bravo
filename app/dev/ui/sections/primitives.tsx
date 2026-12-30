@@ -40,6 +40,11 @@ const empties: { tone: Tone; pose: EmptyPose; title: string }[] = [
   { tone: "blue", pose: "podium", title: "No hay temporada en juego" },
   { tone: "green", pose: "lift", title: "Todavía no tenés rutinas" },
   { tone: "gray", pose: "search", title: "No encontramos nada" },
+  { tone: "blue", pose: "clock", title: "Arranca en 3 días" },
+  { tone: "green", pose: "chart", title: "Todavía no hay nada" },
+  { tone: "green", pose: "sit", title: "Nadie entrenó todavía" },
+  { tone: "gray", pose: "fall", title: "Algo salió mal" },
+  { tone: "green", pose: "jump", title: "Todavía no tenés ninguna." },
 ];
 
 export function ListsSection() {

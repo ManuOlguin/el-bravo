@@ -120,7 +120,7 @@ function Upcoming({ season, days, detail, href, small, action }: SeasonUpcoming 
           <p>{phrase("game-countdown-number", "game-countdown-text mt-2")}</p>
           <p className="game-countdown-detail mt-0.5 break-words text-on-tone">{detail}</p>
           <span className="game-countdown-figure">
-            <Figure pose="lift" size={132} />
+            <Figure pose="clock" size={132} />
           </span>
         </div>
       </Card>

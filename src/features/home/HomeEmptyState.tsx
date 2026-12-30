@@ -46,7 +46,7 @@ export function NoRoutines() {
       <div className="grid grid-cols-1 gap-3">
         <EmptyState
           tone="green"
-          pose="lift"
+          pose="jump"
           title="Todavía no tenés ninguna."
           description="Armá la tuya o arrancá con la de alguien del grupo."
           action={

@@ -138,7 +138,7 @@ export function PersonProfile({
           </ul>
         </Card>
       ) : (
-        <EmptyState tone="green" pose="lift" as="h2" title="Últimos entrenamientos" description="Todavía no hay entrenamientos." />
+        <EmptyState tone="green" pose="sit" as="h2" title="Últimos entrenamientos" description="Todavía no hay entrenamientos." />
       )}
     </div>
   );

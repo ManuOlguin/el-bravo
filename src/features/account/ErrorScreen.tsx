@@ -27,7 +27,7 @@ export function ErrorScreen({ onRetry }: { onRetry(): void }) {
     <div className="flex min-h-[60dvh] flex-col justify-center">
       <EmptyState
         as="h1"
-        pose="lift"
+        pose="fall"
         title={online ? "Algo salió mal" : "Sin conexión"}
         description={online ? "No pudimos cargar esta pantalla. Probá de nuevo en un rato." : "Cuando vuelva, tocá Reintentar."}
         action={
