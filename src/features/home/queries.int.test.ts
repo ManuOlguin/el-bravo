@@ -169,7 +169,7 @@ describe("datos de Inicio", () => {
       return panelState(d.current, d.upcoming, d.published);
     };
 
-    it("solo hay una por empezar: la nombra, dice cuándo y si ya estás", async () => {
+    it("solo hay una por empezar: la nombra y dice cuántos días faltan", async () => {
       const { ana, group, season } = await setup();
       await season("Más lejana", addDays(today, 40), addDays(today, 60));
       const next = await season("Verano", addDays(today, 10), addDays(today, 38));
@@ -179,7 +179,7 @@ describe("datos de Inicio", () => {
       const home = await getHomeSeasons(ana.id, opts);
       expect([home.live, home.unpublished]).toEqual([[], []]);
       expect(home.upcoming).toEqual([
-        { groupId: group.id, groupName: "Los Bravos", seasonId: next.id, seasonName: "Verano", dates: "14 nov al 12 dic", startsIn: "Empieza en 10 días", startDate: "14 nov", joined: false },
+        { groupId: group.id, groupName: "Los Bravos", seasonId: next.id, seasonName: "Verano", days: 10 },
       ]);
     });
 

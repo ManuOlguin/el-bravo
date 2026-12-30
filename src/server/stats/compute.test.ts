@@ -408,3 +408,74 @@ describe("la semana del registro solo cuenta si se cumplió", () => {
     expect(active([...inWeek(week(2), 1), ...inWeek(W0, 1)], 1)).toBe(2);
   });
 });
+
+describe("el año en curso y entre dos fechas", () => {
+  const goalWeeks = (s: ReturnType<typeof computeUserStats>) => s.goalProgress.map((w) => [w.weekKey, w.done, w.extra]);
+  const total = (s: ReturnType<typeof computeUserStats>) => s.weekly.reduce((n, w) => n + w.workouts, 0);
+  // Octubre de 2026: lunes 5, 12, 19 y 26. Tres días por semana, lunes a miércoles.
+  const october = [5, 12, 19, 26].flatMap((d) => inWeek(`2026-10-${String(d).padStart(2, "0")}`, 3));
+
+  it("un solo día: los totales son de ese día y la semana se juzga entera", () => {
+    const s = computeUserStats(october, { ...ctx(3), range: { from: "2026-10-13", to: "2026-10-13" } });
+    expect(s.range).toEqual({ start: "2026-10-12", weeks: 1, from: "2026-10-13", to: "2026-10-13" });
+    expect(s.weekly).toEqual([{ weekKey: "2026-10-12", workouts: 1, minutes: 45 }]);
+    expect(goalWeeks(s)).toEqual([["2026-10-12", 3, 0]]);
+    expect(s.byCategory).toMatchObject([{ workouts: 1 }]);
+    expect(s.byWeekdayInRange.map((d) => d.workouts)).toEqual([0, 1, 0, 0, 0, 0, 0]);
+    expect(s.byDaypart.reduce((n, d) => n + d.workouts, 0)).toBe(1);
+  });
+
+  it("empieza y termina a mitad de semana: no suma los días de afuera, y cuenta las semanas que toca", () => {
+    const s = computeUserStats(october, { ...ctx(3), range: { from: "2026-10-07", to: "2026-10-20" } });
+    expect(s.weekly.map((w) => w.workouts)).toEqual([1, 3, 2]);
+    expect(goalWeeks(s)).toEqual([["2026-10-05", 3, 0], ["2026-10-12", 3, 0], ["2026-10-19", 3, 0]]);
+    expect(s.goalProgress.some((w) => w.current)).toBe(false);
+  });
+
+  it("una semana del período que no se cumplió cuenta como no cumplida", () => {
+    const s = computeUserStats([...inWeek("2026-10-05", 3), ...inWeek("2026-10-12", 1)], { ...ctx(3), range: { from: "2026-10-05", to: "2026-10-18" } });
+    expect(goalWeeks(s)).toEqual([["2026-10-05", 3, 0], ["2026-10-12", 1, 0]]);
+  });
+
+  it("hasta hoy: la semana en curso es la en curso", () => {
+    const s = computeUserStats([...october, ...inWeek(W0, 2)], { ...ctx(3), range: { from: "2026-10-26", to: "2026-11-04" } });
+    expect(s.goalProgress.map((w) => w.current)).toEqual([false, true]);
+    expect(total(s)).toBe(5);
+  });
+
+  it("enorme: arranca en la semana del primer entrenamiento, sin semanas vacías adelante", () => {
+    const s = computeUserStats(october, { ...ctx(3), range: { from: "1900-01-01", to: "2026-11-04" } });
+    expect(s.range).toEqual({ start: "2026-10-05", weeks: 5, from: "2026-10-05", to: "2026-11-04" });
+    expect(total(s)).toBe(12);
+  });
+
+  it("todo antes del primer entrenamiento: vacío, sin romperse", () => {
+    const s = computeUserStats(october, { ...ctx(3), range: { from: "1900-01-01", to: "2020-01-01" } });
+    expect(s.goalProgress).toEqual([]);
+    expect(total(s)).toBe(0);
+    expect(s.range.weeks).toBe(1);
+    expect(computeUserStats([], { ...ctx(3), range: { from: "2026-01-01", to: "2026-02-01" } }).goalProgress).toEqual([]);
+  });
+
+  it("la racha y los totales de siempre no cambian con el período", () => {
+    const all = computeUserStats(october, { ...ctx(3), range: "all" });
+    const day = computeUserStats(october, { ...ctx(3), range: { from: "2026-10-13", to: "2026-10-13" } });
+    for (const key of ["totals", "currentStreakWeeks", "bestStreakWeeks", "perfectWeeks", "thisWeek"] as const) expect(day[key]).toEqual(all[key]);
+  });
+
+  it("año recién empezado: desde el 1 de enero, aunque caiga a mitad de semana", () => {
+    // Sábado 2/1/2027. La semana es la del lunes 28/12.
+    const now = zonedToUtc("2027-01-02", "12:00", AR);
+    const s = computeUserStats([...inWeek("2026-12-28", 2), act("2027-01-01"), ...inWeek("2026-12-07", 3)], { ...ctx(3), now, range: "this-year" });
+    expect(s.range).toEqual({ start: "2026-12-28", weeks: 1, from: "2027-01-01", to: "2027-01-02" });
+    expect(total(s)).toBe(1);
+    expect(s.goalProgress).toMatchObject([{ weekKey: "2026-12-28", done: 3, current: true }]);
+  });
+
+  it("el año cambia en la zona de la persona", () => {
+    // 31/12 a las 22:00 en Buenos Aires: ya es 2027 en UTC.
+    const s = computeUserStats(october, { ...ctx(3), now: zonedToUtc("2026-12-31", "22:00", AR), range: "this-year" });
+    expect(s.range).toMatchObject({ to: "2026-12-31" });
+    expect(total(s)).toBe(12);
+  });
+});

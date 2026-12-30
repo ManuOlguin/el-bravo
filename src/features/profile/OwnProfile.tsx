@@ -54,7 +54,7 @@ export function OwnProfile({
         </LinkButton>
       </ProfileHead>
 
-      <BadgesModule badges={badges} own tz={tz} />
+      <BadgesModule badges={badges} total={badges.length} own tz={tz} allHref="/profile/badges" />
 
       {seasons.map((s) => (
         <SeasonCard key={`${s.groupId}-${s.seasonName}`} season={s} />

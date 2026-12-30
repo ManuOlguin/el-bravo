@@ -3,12 +3,12 @@ import type { Outside } from "@/src/components/game/season-copy";
 import type { Who } from "@/src/components/ui/who";
 import { dueRoutines } from "@/src/features/routines/next";
 import { classifySeasons } from "@/src/features/season/classify";
-import { startsInLabel, timeLeftLabel } from "@/src/features/season/format";
+import { daysBetween, timeLeftLabel } from "@/src/features/season/format";
 import { seasonSummarySelect, toSeasonSummary } from "@/src/features/season/summary";
 import type { SeasonSummary } from "@/src/features/season/types";
 import { prisma } from "@/src/lib/db";
 import { personName, toWho } from "@/src/lib/person";
-import { addDays, formatLocalDate, localDateOf, weekKeyOfLocalDate, weekKeysBetween, zonedToUtc, type LocalDate } from "@/src/lib/time";
+import { addDays, localDateOf, weekKeyOfLocalDate, weekKeysBetween, zonedToUtc, type LocalDate } from "@/src/lib/time";
 import { categoryLabel } from "@/src/server/activities/category-label";
 import { listRoutineCards } from "@/src/server/routines/service";
 import { weekTarget } from "@/src/server/scoring/compute";
@@ -43,7 +43,7 @@ export type HomeLiveSeason = SeasonRef & {
 };
 export type HomePublishedSeason = SeasonRef & { people: number; weeks: number };
 /** Por empezar, con los textos que pide `SeasonModule`. */
-export type HomeUpcomingSeason = SeasonRef & { dates: string; startsIn: string; startDate: string; joined: boolean };
+export type HomeUpcomingSeason = SeasonRef & { /** Cuántos días faltan. */ days: number };
 export type HomeSeasons = {
   /** Tu grupo más antiguo; `null` si no estás en ninguno. */
   firstGroup: { id: string; name: string; isAdmin: boolean } | null;
@@ -125,14 +125,7 @@ export async function getHomeSeasons(userId: string, opts: { now?: Date } = {}):
 
     for (const s of past) if (s.joined) out.published.push({ ...refOf(s), people: s.memberCount, weeks: weekKeysBetween(s.startDate, s.endDate).length });
     if (!season) {
-      if (upcoming)
-        out.upcoming.push({
-          ...refOf(upcoming),
-          dates: `${formatLocalDate(upcoming.startDate)} al ${formatLocalDate(upcoming.endDate)}`,
-          startsIn: startsInLabel(today, upcoming.startDate),
-          startDate: formatLocalDate(upcoming.startDate),
-          joined: upcoming.joined,
-        });
+      if (upcoming) out.upcoming.push({ ...refOf(upcoming), days: daysBetween(today, upcoming.startDate) });
       continue;
     }
     if (season.status !== "active") {

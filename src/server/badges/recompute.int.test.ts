@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { resetDb, prisma } from "@/tests/setup/db";
-import { seedBadges } from "@/prisma/seed/badges";
+import { BADGES, seedBadges } from "@/prisma/seed/badges";
 import { zonedToUtc, addDays } from "@/src/lib/time";
-import { recomputeUserBadges, getUserBadges } from "./index";
+import { getEarnedBadges, getUserBadges, recomputeUserBadges } from "./index";
 
 const TZ = "America/Argentina/Buenos_Aires";
 
@@ -123,6 +123,20 @@ describe("recomputeUserBadges", () => {
     expect(changes.find((c) => c.code === "EL_PIERNAS")).toBeUndefined();
   });
 
+  it("una insignia que se suma al catálogo se carga sin informarla; la próxima suba, sí", async () => {
+    const { user, strength } = await fixtures();
+    await workout(user.id, strength.id, 100);
+    await prisma.badge.delete({ where: { code: "FONDO_LARGO" } });
+    await recomputeUserBadges(user.id);
+    await seedBadges(prisma);
+    await workout(user.id, strength.id, 45);
+    expect((await recomputeUserBadges(user.id)).map((c) => c.code)).not.toContain("FONDO_LARGO");
+    const row = () => prisma.userBadge.findFirstOrThrow({ where: { userId: user.id, badge: { code: "FONDO_LARGO" } } });
+    expect(await row()).toMatchObject({ level: 1, progress: 1 });
+    for (let i = 0; i < 9; i++) await workout(user.id, strength.id, 90);
+    expect((await recomputeUserBadges(user.id)).find((c) => c.code === "FONDO_LARGO")).toMatchObject({ levelBefore: 1, levelAfter: 2 });
+  });
+
   it("usuario inexistente → []", async () => {
     await seedBadges(prisma);
     expect(await recomputeUserBadges("no-existe")).toEqual([]);
@@ -135,24 +149,34 @@ describe("getUserBadges", () => {
     day = 0;
   });
 
-  it("devuelve las 9 insignias (incluso nivel 0) por sortOrder y con maxLevel", async () => {
+  it("devuelve las 34 insignias (incluso nivel 0) por sortOrder y con sus cuatro rangos", async () => {
     const { user, strength } = await fixtures();
     for (let i = 0; i < 10; i++) await workout(user.id, strength.id);
     await recomputeUserBadges(user.id);
     const badges = await getUserBadges(user.id);
-    expect(badges.map((b) => b.code)).toEqual([
-      "EL_PERSISTENTE", "GYM_RAT", "CORRE_FORREST", "IMPARABLE", "EL_PIERNAS", "SIX_PACK", "TODOTERRENO", "MARATONISTA", "MADRUGADOR",
-    ]);
-    expect(badges[0]).toMatchObject({ name: "El Persistente", level: 1, maxLevel: 4, progress: 10, nextThreshold: 50, iconKey: "flame" });
+    expect(badges.map((b) => b.code)).toEqual(BADGES.map((b) => b.code));
+    expect(badges).toHaveLength(34);
+    expect(badges.every((b) => b.maxLevel === 4)).toBe(true);
+    expect(badges[0]).toMatchObject({ name: "El Persistente", level: 1, progress: 10, nextThreshold: 50, iconKey: "flame" });
     expect(badges[0].achievedAt).toBeInstanceOf(Date);
-    expect(badges[2]).toMatchObject({ code: "CORRE_FORREST", level: 0, maxLevel: 3, progress: 0, nextThreshold: 5, achievedAt: null });
+    expect(badges.find((b) => b.code === "CORRE_FORREST")).toMatchObject({ level: 0, progress: 0, nextThreshold: 5, achievedAt: null, unit: { one: "salida", many: "salidas" } });
   });
 
   it("sin recálculo previo devuelve todo en 0", async () => {
     const { user } = await fixtures();
     const badges = await getUserBadges(user.id);
-    expect(badges).toHaveLength(9);
+    expect(badges).toHaveLength(34);
     expect(badges.every((b) => b.level === 0 && b.progress === 0)).toBe(true);
+  });
+
+  it("de otra persona llegan solo las ganadas, sin cuánto lleva", async () => {
+    const { user, strength } = await fixtures();
+    for (let i = 0; i < 12; i++) await workout(user.id, strength.id);
+    await recomputeUserBadges(user.id);
+    const { badges, total } = await getEarnedBadges(user.id);
+    expect(total).toBe(34);
+    expect(badges.map((b) => b.code)).toEqual(["EL_PERSISTENTE", "A_FULL", "GYM_RAT"]);
+    expect(badges.every((b) => b.level === 1 && b.progress === 0 && b.nextThreshold === null)).toBe(true);
   });
 
   it("con withDates, cada nivel ganado lleva el día del entrenamiento que lo completó", async () => {

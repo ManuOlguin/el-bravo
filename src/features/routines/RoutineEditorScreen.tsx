@@ -7,6 +7,7 @@ import { refreshCatalogIfLoaded } from "@/src/features/exercises/useExerciseCata
 import { isPendingExerciseId, referencedPending } from "@/src/features/routines-share/match";
 import type { NewExerciseDraft } from "@/src/features/routines-share/types";
 import { draftFromRoutine, newDraft, toRoutineInput, WorkoutDraftError } from "@/src/features/workout/state";
+import { useSort } from "@/src/features/workout/sort";
 import { closeSheetThen, useBack, useLeaveGuard, useLeaveTo } from "@/src/lib/nav/back";
 import type { RoutineForEditor, RoutineVisibility } from "@/src/schemas/routine";
 import { createRoutineAction, updateRoutineAction } from "@/src/server/actions/routines";
@@ -46,6 +47,7 @@ export function RoutineEditorScreen({ routine, initial, pendingExercises = [], o
   const [errors, setErrors] = useState<Record<string, string[]>>({});
   const [failure, setFailure] = useState<{ text: string; retry: boolean } | null>(null);
   const [sheet, setSheet] = useState<EditorSheet | null>(null);
+  const { sortOf, dialog: sortDialog } = useSort(draft.exercises, dispatch);
   const [picker, setPicker] = useState<{ replace: string | null } | null>(null);
   const nameRef = useRef<HTMLInputElement>(null);
   const addRef = useRef<HTMLButtonElement>(null);
@@ -169,6 +171,7 @@ export function RoutineEditorScreen({ routine, initial, pendingExercises = [], o
             isNew={isPendingExerciseId(e.exercise.id)}
             dispatch={dispatch}
             onSheet={setSheet}
+            sort={sortOf(e.key)}
           />
         ))}
         <Button ref={addRef} variant="secondary" size="lg" fullWidth icon="plus" onClick={() => setPicker({ replace: null })}>
@@ -224,7 +227,8 @@ export function RoutineEditorScreen({ routine, initial, pendingExercises = [], o
           </Button>
         </div>
       </Sheet>
-      <EditorSheets draft={draft} sheet={sheet} onSheet={setSheet} onReplace={(key) => setPicker({ replace: key })} dispatch={dispatch} />
+      <EditorSheets draft={draft} sheet={sheet} onSheet={setSheet} onReplace={(key) => setPicker({ replace: key })} onSort={draft.exercises.length > 1 ? (key) => sortOf(key)?.open() : undefined} dispatch={dispatch} />
+      {sortDialog}
       <ExercisePicker
         open={picker !== null}
         multiple={!replacing}

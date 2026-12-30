@@ -4,7 +4,7 @@
  */
 import type { NotificationType } from "@prisma/client";
 import type { ActivityEffects } from "@/src/server/activities/effects";
-import { romanLevel } from "@/src/features/badges/levels";
+import { rankName } from "@/src/features/badges/ranks";
 import { formatDuration, formatLocalDate } from "@/src/lib/time";
 import { emojiFromKey, isReactionEmoji } from "@/src/server/social/reaction-types";
 
@@ -234,13 +234,16 @@ export function renderNotification(type: NotificationType, data: Record<string, 
     case "rank_overtaken":
       return { icon: "📉", title: `${actor} te pasó en ${season}. ¡A entrenar!`, href: seasonHref, emphasis: [actor, season] };
     case "badge_level_up": {
-      const badge = [str(data.badgeName) ?? "una insignia", romanLevel(num(data.level) ?? 0)].filter(Boolean).join(" ");
+      const badge = str(data.badgeName) ?? "una insignia";
+      const level = num(data.level) ?? 0;
+      const rank = level > 0 ? rankName(level) : null;
+      const up = rank ? `a ${rank} en ${badge}` : `de rango en ${badge}`;
       const self = actorId === viewerId;
       return {
         icon: "🏅",
-        title: self ? `Subiste a ${badge}` : `${actor} subió a ${badge}`,
+        title: self ? `Subiste ${up}` : `${actor} subió ${up}`,
         href: profileHref,
-        emphasis: self ? [badge] : [actor, badge],
+        emphasis: [...(self ? [] : [actor]), ...(rank ? [rank] : []), badge],
       };
     }
     case "season_started":

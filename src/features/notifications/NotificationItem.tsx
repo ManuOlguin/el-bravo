@@ -6,7 +6,6 @@ import { Avatar, cn, Icon, LinkButton } from "@/src/components/ui";
 import { firstName } from "@/src/features/profile/labels";
 import { FollowButton } from "@/src/features/social/FollowButton";
 import { personName, toWho } from "@/src/lib/person";
-import { markReadAction } from "@/src/server/actions/notifications";
 import type { NotificationView } from "@/src/server/notifications/queries";
 import { highlight, relativeTime } from "./format";
 import { isInvitation, notificationMark, type NotificationMark } from "./mark";
@@ -47,8 +46,8 @@ function Seal({ item }: { item: NotificationView }) {
 }
 
 /**
- * Una notificación. Las no leídas llevan fondo y punto. Al tocarla se marca como leída (en segundo
- * plano) y navega a su `href`. El botón de la derecha va fuera del link.
+ * Una notificación. Las no leídas llevan fondo y punto. Al tocarla avisa con `onRead` y navega a su `href`.
+ * El botón de la derecha va fuera del link.
  */
 export function NotificationItem({
   item,
@@ -60,17 +59,13 @@ export function NotificationItem({
   item: NotificationView;
   tz: string;
   now: Date;
-  onRead?: (id: string) => void;
+  onRead: (item: NotificationView) => void;
   /** Para "Fulano empezó a seguirte": con esto aparece el botón. */
   follow?: { isFollowing: boolean };
 }) {
-  function handleClick() {
-    if (!item.read) {
-      onRead?.(item.id);
-      // Si no se pudo marcar, no molesta: la notificación se abre igual y vuelve a figurar como nueva.
-      markReadAction(item.id).then(emitNotificationsChanged, () => undefined);
-    }
-  }
+  const handleClick = () => {
+    if (!item.read) onRead(item);
+  };
 
   return (
     <li className={cn("flex min-h-18 flex-wrap items-center gap-3 rounded-card py-3 pr-4 pl-3", !item.read && "bg-surface-2")}>

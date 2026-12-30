@@ -1,9 +1,10 @@
 "use client";
 import { useState } from "react";
-import { Button, Icon, IconButton, cn, toast } from "@/src/components/ui";
+import { Button, Icon, IconButton, cn } from "@/src/components/ui";
 import { ExerciseNameButton } from "@/src/features/exercises";
 import { isPendingExerciseId } from "@/src/features/routines-share/match";
 import { restSummary, shortDate, type PreviousSetLike } from "../format";
+import { holdClass, sortAnchor, useHold, type SortControls } from "../sort";
 import type { CompletionResult } from "../set-completion";
 import { altRows } from "../set-row-style";
 import type { ExerciseDraft, WorkoutAction } from "../state";
@@ -14,8 +15,6 @@ import { LiveSetHeader, LiveSetRow } from "./LiveSetRow";
 /** Un ejercicio del entrenamiento en vivo: nombre, notas y sus series. Lo que ya estaba hecho al entrar va en un renglón. */
 export function LiveExercise({
   exercise: ex,
-  index,
-  count,
   routineName,
   today,
   previous,
@@ -27,10 +26,9 @@ export function LiveExercise({
   onSetDone,
   onReplace,
   undoable,
+  sort,
 }: {
   exercise: ExerciseDraft;
-  index: number;
-  count: number;
   routineName: string;
   /** Fecha local del entrenamiento, para mostrar las de las notas. */
   today: string;
@@ -46,10 +44,12 @@ export function LiveExercise({
   onReplace(key: string): void;
   /** Ejecuta el cambio y muestra un toast con "Deshacer". */
   undoable(action: WorkoutAction, message: string): void;
+  sort?: SortControls;
 }) {
   const [sheet, setSheet] = useState<ExerciseSheet | null>(null);
   /** La serie que se quiso tildar sin saber cuánto fue. */
   const [asking, setAsking] = useState<{ setKey: string; field: "reps" | "durationSeconds" } | null>(null);
+  const hold = useHold(sort?.hold);
   const { name, id, measureType } = ex.exercise;
   const done = ex.sets.filter((s) => s.completed).length;
   const isCurrent = ex.sets.some((s) => s.key === nextSetKey);
@@ -58,7 +58,7 @@ export function LiveExercise({
 
   if (collapsed)
     return (
-      <button type="button" aria-expanded={false} onClick={onExpand} className="flex min-h-12 w-full items-center gap-3 rounded-2xl bg-surface-1 py-2 pr-4 pl-2.5 text-left">
+      <button type="button" {...hold} {...sortAnchor} aria-expanded={false} onClick={onExpand} className={cn("flex min-h-12 w-full items-center gap-3 rounded-2xl bg-surface-1 py-2 pr-4 pl-2.5 text-left", holdClass)}>
         <span aria-hidden="true" className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-primary text-on-primary">
           <Icon name="check" size={18} />
         </span>
@@ -70,7 +70,7 @@ export function LiveExercise({
   return (
     <section aria-label={name} className={cn("rounded-card px-2.5 pt-4 pb-3", isCurrent ? "bg-surface-2" : "bg-surface-1")}>
       <div className="flex flex-wrap items-start justify-end">
-        <div className="mr-2 min-w-[min(100%,9rem)] flex-1">
+        <div {...hold} {...sortAnchor} className={cn("mr-2 min-w-[min(100%,9rem)] flex-1", holdClass)}>
           <h2 className={cn("min-w-0 font-title break-words", isCurrent ? "text-ui-lg" : "text-ui-md")}>{isPendingExerciseId(id) ? name : <ExerciseNameButton exerciseId={id} name={name} />}</h2>
           <p className="mt-1 text-ui-xs text-fg-muted">
             {done} de {ex.sets.length} · {restSummary(ex.restSeconds, "live")}
@@ -85,17 +85,12 @@ export function LiveExercise({
         />
         <ExerciseSheets
           exercise={ex}
-          first={index === 0}
-          last={index === count - 1}
           notesLog={notesLog}
           sheet={sheet}
           onSheet={setSheet}
           onNote={(notes) => dispatch({ type: "updateExercise", key: ex.key, patch: { notes: notes.trim() } })}
           onRest={(restSeconds) => dispatch({ type: "updateExercise", key: ex.key, patch: { restSeconds } })}
-          onMove={(dir) => {
-            dispatch({ type: "moveExercise", key: ex.key, dir });
-            toast(`${dir < 0 ? "Subiste" : "Bajaste"} ${name}.`);
-          }}
+          onSort={sort?.open}
           onReplace={() => onReplace(ex.key)}
           onRemove={() => undoable({ type: "removeExercise", key: ex.key }, `Quitaste ${name}.`)}
           className="-mt-2.5 -mr-1 w-11"

@@ -45,6 +45,6 @@ it("tu perfil muestra la misma portada que Rutinas", () => {
 });
 
 it("el perfil de otra persona, también", () => {
-  const out = html(h(PersonProfile, { ...common, stats, mutual: { count: 0, top: [] }, sports: new Map() }));
+  const out = html(h(PersonProfile, { ...common, badges: { badges: [], total: 0 }, stats, mutual: { count: 0, top: [] }, sports: new Map() }));
   expect(drawing(out)).toEqual(expect.arrayContaining(expected));
 });

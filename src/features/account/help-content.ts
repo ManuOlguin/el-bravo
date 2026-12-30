@@ -32,7 +32,7 @@ export const HELP_ITEMS: HelpItem[] = [
   },
   {
     question: "¿Y las insignias?",
-    answer: "Son tuyas, no de una temporada. Se ganan con todo lo que llevás entrenado y tienen niveles.",
+    answer: "Son tuyas, no de una temporada. Se ganan con todo lo que llevás entrenado y suben de rango: Bronce, Plata, Oro y Platino.",
   },
   {
     question: "¿Qué pasa si me voy de un grupo?",

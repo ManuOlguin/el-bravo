@@ -128,8 +128,10 @@ export function GameCatalog() {
         <SeasonModule state="live" group="Los Bravos" season="Verano 27" timeLeft="Quedan 14 días" standing={null} outside="left" href={HERE} />
         <SeasonModule state="live" group="Los Bravos" season="Verano 27" timeLeft="Quedan 14 días" standing={null} outside="pending" href={HERE} />
         <SeasonModule state="live" compact group="La oficina" season="Apertura 27" timeLeft="Quedan 30 días" standing={null} outside="disqualified" href={HERE} />
-        <SeasonModule state="upcoming" season="Otoño 27" dates="11 ene al 28 mar" startsIn="Empieza en 15 días" startDate="11 ene" joined />
-        <SeasonModule state="upcoming" season="Otoño 27" dates="11 ene al 28 mar" startsIn="Empieza en 15 días" startDate="11 ene" joined={false} action={<Button fullWidth>Sumarme a la temporada</Button>} />
+        <SeasonModule state="upcoming" season="Otoño 27" days={12} detail="Los Bravos" href={HERE} />
+        <SeasonModule state="upcoming" season="Temporada de pretemporada y otoño" days={120} detail="11 ene al 28 mar" action={<Button variant="plain" size="sm" fullWidth>¿Cómo se suman?</Button>} />
+        <SeasonModule state="upcoming" season="Otoño 27" days={0} detail="11 ene al 28 mar" />
+        <SeasonModule state="upcoming" small season="Otoño 27" days={1} detail="11 ene al 28 mar" action={<Button variant="plain" size="sm" fullWidth>¿Cómo se suman?</Button>} />
         <SeasonModule state="unpublished" group="Los Bravos" season="Primavera 26" href={HERE} />
         <SeasonModule state="unpublished" group="Los Bravos" season="Primavera 26" publishHref={HERE} />
         <SeasonModule state="published" season="Primavera 26" detail="10 personas, 4 semanas" href={HERE} />

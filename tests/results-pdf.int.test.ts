@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { prisma, resetDb } from "@/tests/setup/db";
-import { blindSeason } from "@/tests/setup/blind-season";
+import { POINTS, blindSeason } from "@/tests/setup/blind-season";
 import { cookieJar, resetNextMocks } from "@/src/server/account/testing/next-mocks";
 
 vi.mock("server-only", () => ({}));
@@ -15,11 +15,13 @@ import { requestResultsPdfAction } from "@/src/server/actions/seasons";
 import { SESSION_COOKIE, signSessionToken } from "@/src/server/auth/session";
 import { renderResultsPdf } from "@/src/server/seasons/pdf/document";
 import { signPdfToken } from "@/src/server/seasons/pdf/token";
+import { GET as GET_JSON } from "@/app/api/seasons/[seasonId]/results.json/route";
 import { GET } from "@/app/api/seasons/[seasonId]/results.pdf/route";
 
 type Person = { id: string; email: string };
 const as = async (u: Person | null) => (u ? void cookieJar.set(SESSION_COOKIE, await signSessionToken({ userId: u.id, email: u.email, ver: 0 })) : void cookieJar.delete(SESSION_COOKIE));
 const get = (url: string, seasonId: string) => GET(new Request(`http://localhost${url}`), { params: Promise.resolve({ seasonId }) });
+const getData = (url: string, seasonId: string) => GET_JSON(new Request(`http://localhost${url}`), { params: Promise.resolve({ seasonId }) });
 const opening = (id: string) =>
   prisma.season.findUniqueOrThrow({ where: { id }, select: { resultsOpenedAt: true, resultsOpenedById: true, resultsDelivery: true } });
 const UNTOUCHED = { resultsOpenedAt: null, resultsOpenedById: null, resultsDelivery: null };
@@ -136,5 +138,45 @@ describe("PDF de resultados", () => {
     const forged = await signPdfToken({ seasonId: season.id, userId: users.flor.id, nonce: "inventado" });
     await prisma.season.update({ where: { id: season.id }, data: { finalizedAt: new Date() } });
     expect((await get(`/x?token=${forged}`, season.id)).status).toBe(403);
+  });
+});
+
+describe("archivo de datos", () => {
+  it("con las mismas reglas que el PDF: lo baja quien lo pidió, una sola vez, y abre los resultados", async () => {
+    const { users, season } = await blindSeason("hidden", "closed");
+    await as(users.flor);
+    const r = await requestResultsPdfAction(season.id, "json");
+    if (!r.ok) throw new Error(r.error);
+    expect(r.data).toEqual({ url: expect.stringContaining(`/api/seasons/${season.id}/results.json?token=`), fileName: "Verano.json" });
+    expect(await opening(season.id)).toEqual(UNTOUCHED);
+    const first = await getData(r.data.url, season.id);
+    expect(first.status).toBe(200);
+    expect(first.headers.get("content-type")).toBe("application/json; charset=utf-8");
+    expect(first.headers.get("cache-control")).toBe("private, no-store");
+    expect(first.headers.get("content-disposition")).toContain("filename*=UTF-8''Verano.json");
+    expect(await first.json()).toMatchObject({ temporada: { nombre: "Verano" }, tablaFinal: [{ puesto: 1, nombre: "Flor" }, { nombre: "Nacho" }, { nombre: "Fede" }, { nombre: "Maca" }] });
+    expect(await opening(season.id)).toMatchObject({ resultsOpenedById: users.flor.id, resultsDelivery: "in_person" });
+    expect((await getData(r.data.url, season.id)).status).toBe(403);
+    expect((await get(r.data.url, season.id)).status).toBe(403);
+  });
+
+  it("ni un miembro, ni otra persona con el link, ni sin sesión; lo de un descalificado no sale", async () => {
+    const { users, outsider, season } = await blindSeason("all", "closed");
+    for (const who of [users.fede, users.juli, outsider, null]) {
+      await as(who);
+      expect((await requestResultsPdfAction(season.id, "json")).ok).toBe(false);
+    }
+    await as(users.flor);
+    const r = await requestResultsPdfAction(season.id, "json");
+    if (!r.ok) throw new Error(r.error);
+    for (const who of [users.fede, outsider, null]) {
+      await as(who);
+      expect((await getData(r.data.url, season.id)).status).toBe(403);
+    }
+    expect(await opening(season.id)).toEqual(UNTOUCHED);
+    await as(users.flor);
+    const text = await (await getData(r.data.url, season.id)).text();
+    expect(text).not.toContain(String(POINTS.leo));
+    expect(text).not.toContain("@t.com");
   });
 });

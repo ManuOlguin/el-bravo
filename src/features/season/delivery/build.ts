@@ -5,7 +5,7 @@ import type { Who } from "@/src/components/ui/who";
 import { plural } from "@/src/lib/plural";
 import { formatAwardValue } from "../award-format";
 import { ordinal } from "../board";
-import { formatHours } from "../format";
+import { openingFacts } from "../group-stats";
 import type { SeasonPageData } from "../results-data";
 import { podiumEntries } from "../results-view";
 import { awardRules } from "../rules-text";
@@ -23,8 +23,6 @@ export type DeliveryData = {
   /** `null`: no compitió. */
   me: { who: Who; rank: number; lines: string[]; share: string } | null;
 };
-
-const NUMBER = new Intl.NumberFormat("es-AR");
 
 /** Vos primero. Una cuenta eliminada no tiene nombre de pila. */
 const youFirst = (people: Who[]) => [...people].sort((a, b) => Number(!!b.you) - Number(!!a.you));
@@ -46,18 +44,10 @@ export function deliveryOf({ group, season, board, awards, stats }: SeasonPageDa
   const won = youFirst(winners.map((w) => w.who));
   const me = rows.find((r) => r.who.you);
   const met = me?.stats?.weeksGoalMet ?? 0;
-  const facts: [number | string, string, string][] = stats
-    ? [
-        [weeks, "semana", "semanas"],
-        [stats.participants, "persona", "personas"],
-        [stats.activities, "entrenamiento", "entrenamientos"],
-        [formatHours(stats.minutes), "hora", "horas"],
-      ]
-    : [];
   return {
     group: { id: group.id, name: group.name },
     season: { id: season.id, name: season.name },
-    facts: facts.map(([n, one, many]) => ({ value: typeof n === "number" ? NUMBER.format(n) : n, label: String(n) === "1" ? one : many })),
+    facts: stats ? openingFacts(weeks, stats) : [],
     awards: awards.map((a) => {
       const [{ name, description, points }] = awardRules([a]);
       const people = youFirst(a.winners.map((w) => w.who));

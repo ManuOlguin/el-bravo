@@ -1,45 +1,42 @@
-"use client";
-// Sección "Insignias" del catálogo /dev/ui (W1-2). Datos de ejemplo, sin DB.
-import { useState } from "react";
-import { Button } from "@/src/components/ui";
-import { BadgeChangeList, BadgeGrid } from "@/src/features/badges";
-import type { BadgeChange, UserBadgeView } from "@/src/server/badges/types";
+// Sección "Insignias" del catálogo /dev/ui. Datos de ejemplo, sin DB.
+import { Medal } from "@/src/components/ui";
+import { BadgeGrid, BadgeRing } from "@/src/features/badges";
+import type { UserBadgeView } from "@/src/server/badges/types";
 
-const lv = (...t: number[]) => t.map((threshold, i) => ({ level: i + 1, threshold }));
+const TZ = "America/Argentina/Buenos_Aires";
 
-const SAMPLE_BADGES: UserBadgeView[] = [
-  { code: "EL_PERSISTENTE", name: "El Persistente", description: "Entrenamientos registrados en total.", iconKey: "flame", level: 1, maxLevel: 4, progress: 12, nextThreshold: 50, achievedAt: new Date("2026-10-20T21:00:00Z"), levels: lv(10, 50, 150, 300) },
-  { code: "GYM_RAT", name: "Gym Rat", description: "Entrenamientos de fuerza, calistenia, crossfit o funcional.", iconKey: "dumbbell", level: 2, maxLevel: 3, progress: 64, nextThreshold: 150, achievedAt: new Date("2026-09-02T21:00:00Z"), levels: lv(10, 50, 150) },
-  { code: "CORRE_FORREST", name: "Corre Forrest", description: "Salidas a correr (running o trail).", iconKey: "run", level: 0, maxLevel: 3, progress: 3, nextThreshold: 5, achievedAt: null, levels: lv(5, 25, 75) },
-  { code: "IMPARABLE", name: "Imparable", description: "Tu mejor racha de semanas cumpliendo tu objetivo.", iconKey: "bolt", level: 3, maxLevel: 3, progress: 17, nextThreshold: null, achievedAt: new Date("2026-08-10T21:00:00Z"), levels: lv(4, 8, 16) },
-  { code: "EL_PIERNAS", name: "El Piernas", description: "Series de ejercicios de piernas.", iconKey: "leg", level: 0, maxLevel: 3, progress: 0, nextThreshold: 50, achievedAt: null, levels: lv(50, 250, 1000) },
-  { code: "SIX_PACK", name: "Six Pack", description: "Series de ejercicios de core.", iconKey: "abs", level: 1, maxLevel: 3, progress: 80, nextThreshold: 250, achievedAt: new Date("2026-10-01T21:00:00Z"), levels: lv(50, 250, 1000) },
-  { code: "TODOTERRENO", name: "Todoterreno", description: "Tipos de actividad distintos que probaste.", iconKey: "compass", level: 0, maxLevel: 3, progress: 2, nextThreshold: 3, achievedAt: null, levels: lv(3, 5, 8) },
-  { code: "MARATONISTA", name: "Maratonista", description: "Minutos totales entrenados.", iconKey: "clock", level: 1, maxLevel: 3, progress: 735, nextThreshold: 3000, achievedAt: new Date("2026-10-28T21:00:00Z"), levels: lv(600, 3000, 10000) },
-  { code: "MADRUGADOR", name: "Madrugador", description: "Entrenamientos antes de las 8 de la mañana.", iconKey: "sunrise", level: 0, maxLevel: 3, progress: 1, nextThreshold: 5, achievedAt: null, levels: lv(5, 25, 75) },
-];
+function sample(code: string, name: string, description: string, iconKey: string, progress: number, thresholds: number[]): UserBadgeView {
+  const level = thresholds.filter((t) => t <= progress).length;
+  const at = level ? new Date("2026-12-10T21:00:00Z") : null;
+  return {
+    code, name, description, iconKey, level, progress, maxLevel: thresholds.length, nextThreshold: thresholds[level] ?? null, achievedAt: at,
+    levels: thresholds.map((threshold, i) => ({ level: i + 1, threshold, achievedAt: i < level ? at : null })),
+  };
+}
 
-const SAMPLE_CHANGES: BadgeChange[] = [
-  { code: "EL_PERSISTENTE", name: "El Persistente", iconKey: "flame", levelBefore: 0, levelAfter: 1, progressBefore: 9, progressAfter: 10, nextThreshold: 50, maxLevel: 4 },
-  { code: "GYM_RAT", name: "Gym Rat", iconKey: "dumbbell", levelBefore: 1, levelAfter: 1, progressBefore: 6, progressAfter: 7, nextThreshold: 10, maxLevel: 4 },
-  { code: "MARATONISTA", name: "Maratonista", iconKey: "clock", levelBefore: 0, levelAfter: 0, progressBefore: 400, progressAfter: 445, nextThreshold: 600, maxLevel: 4 },
-  { code: "TODOTERRENO", name: "Todoterreno", iconKey: "compass", levelBefore: 0, levelAfter: 0, progressBefore: 1, progressAfter: 2, nextThreshold: 3, maxLevel: 4 },
-  { code: "SIX_PACK", name: "Six Pack", iconKey: "abs", levelBefore: 1, levelAfter: 1, progressBefore: 80, progressAfter: 84, nextThreshold: 250, maxLevel: 4 },
+const SAMPLES = [
+  sample("IMPARABLE", "Imparable", "Tu mejor racha de semanas cumpliendo tu objetivo.", "bolt", 26, [4, 8, 16, 26]),
+  sample("EL_PERSISTENTE", "El Persistente", "Entrenamientos registrados en total.", "flame", 240, [10, 50, 150, 300]),
+  sample("LUNES_SIN_EXCUSAS", "Lunes sin Excusas", "Lunes en los que entrenaste.", "flag", 18, [4, 12, 30, 60]),
+  sample("LA_GRUA", "La Grúa", "Kilos levantados en total (repeticiones por peso).", "weight", 92000, [10000, 100000, 500000, 2000000]),
+  sample("TODOTERRENO", "Todoterreno", "Tipos de actividad distintos que probaste.", "compass", 2, [3, 5, 8, 12]),
+  sample("EL_TIBURON", "El Tiburón", "Veces que fuiste a nadar.", "swim", 0, [5, 25, 75, 150]),
 ];
 
 export function BadgesSection() {
-  const [replay, setReplay] = useState(0);
   return (
     <section className="space-y-3">
       <h2 className="text-xs font-bold uppercase tracking-wide text-fg-subtle">Insignias</h2>
-      <BadgeGrid badges={SAMPLE_BADGES} />
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-sm text-fg-muted">Post-entreno (BadgeChangeList)</p>
-        <Button size="sm" variant="secondary" onClick={() => setReplay((n) => n + 1)}>
-          Repetir animación
-        </Button>
+      <BadgeGrid badges={SAMPLES} own tz={TZ} />
+      <p className="text-ui-sm text-fg-muted">Rango de una insignia y puesto de una temporada</p>
+      <div className="flex flex-wrap gap-3">
+        <BadgeRing iconKey="bolt" level={3} progress={0.3} />
+        <BadgeRing iconKey="bolt" level={2} progress={0.6} />
+        <BadgeRing iconKey="bolt" level={1} progress={0.85} />
+        {[1, 2, 3].map((rank) => (
+          <Medal key={rank} rank={rank} size={64} />
+        ))}
       </div>
-      <BadgeChangeList key={replay} changes={SAMPLE_CHANGES} />
     </section>
   );
 }

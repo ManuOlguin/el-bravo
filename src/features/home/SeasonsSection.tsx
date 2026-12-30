@@ -65,8 +65,9 @@ export function SeasonsSection({ seasons }: { seasons: HomeSeasons }) {
         {live.map((s, i) => (
           <LiveSeason key={s.seasonId} season={s} compact={i > 0} />
         ))}
-        {upcoming.map((s) => (
-          <SeasonModule key={s.seasonId} state="upcoming" season={s.seasonName} dates={`${s.groupName}, ${s.dates}`} startsIn={s.startsIn} startDate={s.startDate} joined={s.joined} href={`/group/${s.groupId}`} />
+        {/* Gigante solo la primera, y solo si no hay ninguna en juego: esa ya es lo principal. */}
+        {upcoming.map((s, i) => (
+          <SeasonModule key={s.seasonId} state="upcoming" season={s.seasonName} days={s.days} detail={s.groupName} href={`/group/${s.groupId}`} small={live.length > 0 || i > 0} />
         ))}
         {unpublished.map((s) => (
           <SeasonModule key={s.seasonId} state="unpublished" group={s.groupName} season={s.seasonName} href={`/group/${s.groupId}`} />

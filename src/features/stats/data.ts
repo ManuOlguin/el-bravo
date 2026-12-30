@@ -2,7 +2,7 @@ import "server-only";
 /** Lo que Stats muestra y `getUserStats` no trae: kilos y series del período, marcas, días dobles. */
 import { prisma } from "@/src/lib/db";
 import { parseDrops, setVolumeKg } from "@/src/lib/sets";
-import { localDateOf, weekKeyOf, type LocalDate, type WeekKey } from "@/src/lib/time";
+import { localDateOf, type LocalDate } from "@/src/lib/time";
 import { categoryLabel } from "@/src/server/activities/category-label";
 import { computeMarks, exerciseSamples, type ExerciseSet, type Mark, type MarkSample } from "./marks";
 
@@ -11,7 +11,7 @@ export type ActivityDetail = { slug: string; recent: { id: string; title: string
 const MAX_RECENT = 6;
 
 export type StatsExtras = {
-  /** Del período que empieza en `start`. */
+  /** Del período: de `start` a `end`, los dos días incluidos. */
   volumeKg: number;
   sets: number;
   minutes: number;
@@ -24,9 +24,11 @@ export type StatsExtras = {
   trainedDays: Record<LocalDate, number>;
   /** De siempre: no dependen del período. */
   marks: Mark[];
+  /** Con lo hecho en el período y nada más. */
+  periodMarks: Mark[];
 };
 
-export async function getStatsExtras(userId: string, opts: { tz: string; start: WeekKey }): Promise<StatsExtras> {
+export async function getStatsExtras(userId: string, opts: { tz: string; start: LocalDate; end?: LocalDate }): Promise<StatsExtras> {
   const [activities, sets] = await Promise.all([
     prisma.activity.findMany({
       where: { userId },
@@ -52,28 +54,34 @@ export async function getStatsExtras(userId: string, opts: { tz: string; start: 
     }),
   ]);
 
-  const inRange = activities.filter((a) => weekKeyOf(a.startedAt, opts.tz) >= opts.start);
+  const inRange = activities.filter((a) => {
+    const date = localDateOf(a.startedAt, opts.tz);
+    return date >= opts.start && (!opts.end || date <= opts.end);
+  });
   const rangeIds = new Set(inRange.map((a) => a.id));
   const startedAt = new Map(activities.map((a) => [a.id, a.startedAt]));
 
   let volumeKg = 0;
   let setCount = 0;
-  const exerciseSets: ExerciseSet[] = [];
+  const exerciseSets: (ExerciseSet & { activityId: string })[] = [];
   for (const s of sets) {
     const { activityId, exerciseId, exercise } = s.activityExercise;
     if (rangeIds.has(activityId)) {
       setCount++;
       volumeKg += setVolumeKg({ ...s, drops: parseDrops(s.drops) });
     }
-    exerciseSets.push({ exerciseId, name: exercise.name, weightKg: s.weightKg, reps: s.reps, startedAt: startedAt.get(activityId)! });
+    exerciseSets.push({ activityId, exerciseId, name: exercise.name, weightKg: s.weightKg, reps: s.reps, startedAt: startedAt.get(activityId)! });
   }
-  const samples: MarkSample[] = exerciseSamples(exerciseSets);
-  for (const a of activities) {
-    const c = a.activityCategory;
-    // "Otra" junta actividades distintas: comparar sus minutos no dice nada.
-    if (!c.usesExercises && c.slug !== "other")
-      samples.push({ key: `category:${c.slug}`, name: categoryLabel(a), unit: "min", value: a.durationMinutes, startedAt: a.startedAt });
-  }
+  const marksOf = (done: typeof activities, doneSets: ExerciseSet[]) => {
+    const samples: MarkSample[] = exerciseSamples(doneSets);
+    for (const a of done) {
+      const c = a.activityCategory;
+      // "Otra" junta actividades distintas: comparar sus minutos no dice nada.
+      if (!c.usesExercises && c.slug !== "other")
+        samples.push({ key: `category:${c.slug}`, name: categoryLabel(a), unit: "min", value: a.durationMinutes, startedAt: a.startedAt });
+    }
+    return computeMarks(samples, opts.tz);
+  };
 
   const perDay = new Map<LocalDate, number>();
   for (const a of inRange) {
@@ -106,6 +114,7 @@ export async function getStatsExtras(userId: string, opts: { tz: string; start: 
     activities: byCategory,
     doubleDays: [...perDay].filter(([, n]) => n > 1).map(([d]) => d),
     trainedDays,
-    marks: computeMarks(samples, opts.tz),
+    marks: marksOf(activities, exerciseSets),
+    periodMarks: marksOf(inRange, exerciseSets.filter((s) => rangeIds.has(s.activityId))),
   };
 }

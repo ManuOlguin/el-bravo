@@ -70,6 +70,7 @@ function badge(o: Partial<BadgeChange> = {}): BadgeChange {
     progressBefore: 9,
     progressAfter: 10,
     nextThreshold: 25,
+    floor: 0,
     maxLevel: 4,
     ...o,
   };
@@ -292,8 +293,8 @@ describe("renderNotification", () => {
   });
   it("badge_level_up: para los demás y para el propio actor", () => {
     const d = { ...base, actorName: "Lucio", actorId: "lucio", badgeName: "Gym Rat", level: 2 };
-    expect(renderNotification("badge_level_up", d, "manu")).toMatchObject({ icon: "🏅", title: "Lucio subió a Gym Rat II", href: "/u/lucio" });
-    expect(renderNotification("badge_level_up", d, "lucio")).toMatchObject({ title: "Subiste a Gym Rat II", href: "/profile" });
+    expect(renderNotification("badge_level_up", d, "manu")).toMatchObject({ icon: "🏅", title: "Lucio subió a Plata en Gym Rat", href: "/u/lucio" });
+    expect(renderNotification("badge_level_up", d, "lucio")).toMatchObject({ title: "Subiste a Plata en Gym Rat", href: "/profile" });
   });
   it("season_results_published y season_started", () => {
     expect(renderNotification("season_results_published", base, "x")).toMatchObject({

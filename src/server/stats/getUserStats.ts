@@ -1,7 +1,7 @@
 import "server-only";
 import { prisma } from "@/src/lib/db";
 import { parseDrops, setVolumeKg } from "@/src/lib/sets";
-import { weekKeyOf, type WeekKey } from "@/src/lib/time";
+import { localDateOf, weekKeyOf, type WeekKey } from "@/src/lib/time";
 import { categoryLabel } from "@/src/server/activities/category-label";
 import {
   computeMuscleMinutes,
@@ -126,7 +126,10 @@ export async function getUserStats(userId: string, opts: { range?: StatsRange; n
     range: opts.range,
   });
 
-  const inRange = activities.filter((a) => weekKeyOf(a.startedAt, tz) >= base.range.start);
+  const inRange = activities.filter((a) => {
+    const date = localDateOf(a.startedAt, tz);
+    return date >= base.range.from && date <= base.range.to;
+  });
 
   return {
     ...base,

@@ -247,6 +247,24 @@ describe("finalizar / publicar / reabrir", () => {
     expect((await prisma.season.findUniqueOrThrow({ where: { id: manual.id } })).resultsPublishedAt).not.toBeNull();
   });
 
+  it("publicar da las insignias de temporada, cerrar sin publicar no, y reabrir las saca", async () => {
+    const { admin, member, gym, group } = await setup();
+    await prisma.badge.create({ data: { code: "CAMPEON", name: "Campeón", description: "Temporadas que ganaste.", metric: "season_titles", levels: { create: [{ level: 1, threshold: 1 }] } } });
+    as(admin);
+    const s = await seasonRow(group.id, gym.id, addDays(today, -30), addDays(today, -10), { resultsReveal: "manual", members: [admin.id, member.id] });
+    await act(member.id, gym.id, addDays(today, -20));
+    await act(member.id, gym.id, addDays(today, -19));
+    await act(admin.id, gym.id, addDays(today, -20));
+    const won = async () => (await prisma.userBadge.findMany({ where: { level: 1 }, select: { userId: true } })).map((b) => b.userId);
+
+    expect(await finalizeSeasonAction(s.id)).toMatchObject({ ok: true });
+    expect(await won()).toEqual([]);
+    expect(await publishSeasonResultsAction(s.id)).toMatchObject({ ok: true });
+    expect(await won()).toEqual([member.id]);
+    expect(await reopenSeasonAction(s.id)).toMatchObject({ ok: true });
+    expect(await won()).toEqual([]);
+  });
+
   it("no finaliza una temporada que no empezó ni publica una sin finalizar", async () => {
     const { admin, gym, group } = await setup();
     as(admin);

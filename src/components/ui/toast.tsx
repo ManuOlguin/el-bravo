@@ -52,7 +52,9 @@ export function Toaster() {
         toastOptions={{
           classNames: {
             // Claro sobre la app oscura: se distingue de cualquier módulo.
-            toast: "!rounded-key !border-0 !bg-fg !font-sans !text-ui-sm !font-semibold !text-bg",
+            // Con letra grande el botón baja de renglón y el texto se queda con todo el ancho.
+            toast: "!flex-wrap !rounded-key !border-0 !bg-fg !font-sans !text-ui-sm !font-semibold !text-bg",
+            content: "!min-w-[min(80%,9rem)] break-words",
             description: "!text-surface-2",
             actionButton: "!min-h-11 !bg-transparent !px-2 !text-ui-sm !font-bold !text-bg !underline !underline-offset-4",
             closeButton: "!border-0 !bg-surface-3 !text-fg",

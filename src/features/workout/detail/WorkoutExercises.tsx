@@ -5,9 +5,21 @@ import { RoutineCover } from "@/src/components/game";
 import { ExerciseNameButton } from "@/src/features/exercises";
 import { KIND_LABEL, setFullText, setLabels } from "../format";
 import type { WorkoutDetail } from "../server/queries";
+import { SaveAsRoutine } from "./SaveAsRoutine";
 
 /** Lo que se hizo, serie por serie. La rutina se abre solo si es propia; las notas también son solo para quien las escribió. */
-export function WorkoutExercises({ exercises, routine, own }: { exercises: WorkoutDetail["exercises"]; routine: WorkoutDetail["routine"]; own: boolean }) {
+export function WorkoutExercises({
+  exercises,
+  routine,
+  own,
+  saveAs,
+}: {
+  exercises: WorkoutDetail["exercises"];
+  routine: WorkoutDetail["routine"];
+  own: boolean;
+  /** Se puede guardar como rutina, con este nombre propuesto. */
+  saveAs: { activityId: string; defaultName: string } | null;
+}) {
   if (exercises.length === 0) return null;
   const cover = routine && (
     <>
@@ -61,6 +73,7 @@ export function WorkoutExercises({ exercises, routine, own }: { exercises: Worko
             </section>
           );
         })}
+        {saveAs && <SaveAsRoutine {...saveAs} className="mt-4" />}
       </Card>
     </section>
   );

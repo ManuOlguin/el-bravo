@@ -12,14 +12,15 @@ import type { WorkoutRoutineChanges } from "../server/routine-changes";
 import { WorkoutNoteRows } from "../notes/WorkoutNoteRows";
 import { WorkoutNotesEditor, type NotesValue } from "../notes/WorkoutNotesEditor";
 import { RoutineChangesSheet } from "./RoutineChangesSheet";
+import { SaveAsRoutine } from "./SaveAsRoutine";
 
 const NONE: File[] = [];
 
 /**
  * La franja del entrenamiento recién guardado: la foto que no subió, quién lo ve, sumar una foto, las notas y lo que cambió en la
- * rutina. Está solo en ese momento. No pide permiso de notificaciones.
+ * rutina, o guardarlo como una si no salió de ninguna. Está solo en ese momento. No pide permiso de notificaciones.
  */
-export function JustSaved({ activityId, audience, photoCount, notes, routine: initialRoutine }: { activityId: string; /** "Lo ven Flor, Nacho y 7 más." */ audience: string | null; photoCount: number; notes: NotesValue & { title: string }; routine: WorkoutRoutineChanges | null }) {
+export function JustSaved({ activityId, audience, photoCount, notes, routine: initialRoutine, newRoutineName }: { activityId: string; /** "Lo ven Flor, Nacho y 7 más." */ audience: string | null; photoCount: number; notes: NotesValue & { title: string }; routine: WorkoutRoutineChanges | null; /** Sin rutina: el nombre que se propone para guardarlo como una. */ newRoutineName: string | null }) {
   const router = useRouter();
   const leaveTo = useLeaveTo();
   const failed = useSyncExternalStore(subscribeFailedPhotos, () => getFailedPhotos(activityId), () => NONE);
@@ -99,6 +100,7 @@ export function JustSaved({ activityId, audience, photoCount, notes, routine: in
             )}
           </div>
         )}
+        {newRoutineName && <SaveAsRoutine activityId={activityId} defaultName={newRoutineName} />}
       </Card>
 
       {written ? null : (

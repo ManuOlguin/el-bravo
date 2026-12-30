@@ -36,6 +36,19 @@ describe("getStatsExtras", () => {
     expect(extras.marks[0]).toMatchObject({ name: "Press banca", unit: "kg", from: 40, to: 50 });
   });
 
+  it("entre dos fechas: las dos entran, lo de afuera no, y sus marcas salen solo de esos días", async () => {
+    const { user, cat, bench } = await workoutFixtures();
+    await lift(user.id, cat.id, bench.id, "2026-10-06", 40);
+    await lift(user.id, cat.id, bench.id, "2026-10-07", 50);
+    await lift(user.id, cat.id, bench.id, "2026-10-14", 60);
+    await lift(user.id, cat.id, bench.id, "2026-10-15", 80);
+    const extras = await getStatsExtras(user.id, { tz: DEFAULT_TZ, start: "2026-10-07", end: "2026-10-14" });
+    expect(extras).toMatchObject({ volumeKg: 1100, sets: 2, minutes: 120, longest: { date: "2026-10-14" } });
+    expect(extras.activities[cat.id].recent.map((r) => r.date)).toEqual(["2026-10-14", "2026-10-07"]);
+    expect(extras.periodMarks).toMatchObject([{ from: 50, to: 60, since: "2026-10-07" }]);
+    expect(extras.marks).toMatchObject([{ from: 40, to: 80 }]);
+  });
+
   it("la marca es lo mejor del ejercicio, también si fue en el calentamiento", async () => {
     const { user, cat, bench, row } = await workoutFixtures();
     const day = (date: string, exerciseId: string, sets: { kind: "warmup" | "normal" | "approach" | "drop" | "failure"; reps: number; weightKg: number | null }[]) =>

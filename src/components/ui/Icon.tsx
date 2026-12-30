@@ -44,6 +44,8 @@ const glyphs = {
   minus: { d: "M6 12h12" },
   close: { d: "M6 6l12 12M18 6L6 18" },
   more: { d: "M5.5 12h0M12 12h0M18.5 12h0", stroke: 4 },
+  // La manija de una fila que se arrastra.
+  grip: { d: "M5 7.5h14M5 12h14M5 16.5h14" },
   pencil: { d: "M4.5 19.5l1-4.5L16 4.5l3.5 3.5L9 18.5z" },
   share: { d: "M12 15V4M7.5 8L12 3.5 16.5 8M5 13v5.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V13" },
   trash: { d: "M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4h6v3" },

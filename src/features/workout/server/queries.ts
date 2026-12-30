@@ -7,6 +7,7 @@ import { exerciseSummarySelect, toExerciseSummary } from "@/src/server/routines/
 import type { ExerciseSummary } from "@/src/features/exercises/types";
 import { withoutDisqualified } from "@/src/server/scoring/queries";
 import type { CategoryOption, PreviousSet } from "../types";
+import { canBecomeRoutine } from "./save-as-routine";
 
 export type { CategoryOption, PreviousSet };
 
@@ -117,6 +118,7 @@ export async function getWorkoutDetail(activityId: string) {
         select: {
           id: true,
           notes: true,
+          routineExerciseId: true,
           exercise: { select: exerciseSummarySelect },
           sets: {
             orderBy: { position: "asc" },
@@ -131,8 +133,10 @@ export async function getWorkoutDetail(activityId: string) {
     ...a,
     /** Con los músculos de la rutina, no los de hoy: la portada es la misma en toda la app. */
     routine: a.routine && { id: a.routine.id, name: a.routine.name, muscles: musclesOfRoutine(a.routine.exercises) },
+    canBecomeRoutine: canBecomeRoutine(a),
     exercises: a.exercises.map((e) => ({
-      ...e,
+      id: e.id,
+      notes: e.notes,
       exercise: toExerciseSummary(e.exercise),
       sets: e.sets.map((s) => ({ ...s, drops: parseDrops(s.drops) })),
     })),

@@ -1,10 +1,9 @@
 import Link from "next/link";
 import { Card, Section } from "@/src/components/ui";
-import type { Daypart, StatsRange, UserStats } from "@/src/server/stats";
+import type { Daypart, UserStats } from "@/src/server/stats";
 import { Bars, Facts } from "./Bars";
 import type { StatsExtras } from "./data";
 import { formatDecimal, formatHours, formatInt } from "./format";
-import { RANGE_PHRASE } from "./range";
 import { consistency, shortDate, weeksWithHistory } from "./weeks";
 
 const DAYS = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
@@ -13,14 +12,17 @@ const MAX_DATES = 3;
 
 const time = (minutes: number) => (minutes ? formatHours(minutes) : "nada");
 
-function doubleDaysText(days: string[], range: StatsRange): string {
-  if (!days.length) return `Ningún día ${RANGE_PHRASE[range]}.`;
+function doubleDaysText(days: string[], phrase: string): string {
+  if (!days.length) return `Ningún día ${phrase}.`;
   const dates = days.slice(0, MAX_DATES).map(shortDate).join(", ");
   return `${days.length === 1 ? "Un día" : `${days.length} días`}: ${dates}${days.length > MAX_DATES ? " y más" : ""}.`;
 }
 
-/** Lo que no cambia una decisión de hoy. Todo es del período, salvo la mejor racha. Los totales están en "¿Cuánto entrenás?". */
-export function AllNumbers({ stats, extras, range }: { stats: UserStats; extras: StatsExtras; range: StatsRange }) {
+/**
+ * Lo que no cambia una decisión de hoy. Todo es del período (`phrase`), salvo la mejor racha. Los totales están en "¿Cuánto entrenás?".
+ * `cut`: el período corta alguna semana; el objetivo igual se cuenta con esas semanas enteras.
+ */
+export function AllNumbers({ stats, extras, phrase, cut }: { stats: UserStats; extras: StatsExtras; phrase: string; cut: boolean }) {
   const weeks = weeksWithHistory(stats);
   const workouts = weeks.reduce((n, w) => n + w.workouts, 0);
   const goal = consistency(stats.goalProgress);
@@ -31,7 +33,7 @@ export function AllNumbers({ stats, extras, range }: { stats: UserStats; extras:
     <div id="numbers" className="scroll-mt-20">
       <Section title="Todos tus números">
         {/* El selector quedó lejos, arriba: acá se repite de qué período son. */}
-        <p className="-mt-1 mb-3 px-1 text-ui-sm text-fg-muted first-letter:uppercase">{RANGE_PHRASE[range]}</p>
+        <p className="-mt-1 mb-3 px-1 text-ui-sm text-fg-muted first-letter:uppercase">{phrase}</p>
         <div className="grid grid-cols-1 gap-3">
           <Card title="Promedios">
             <Facts
@@ -58,6 +60,7 @@ export function AllNumbers({ stats, extras, range }: { stats: UserStats; extras:
                 { label: "mejor racha de siempre", value: `${stats.bestStreakWeeks} sem.` },
               ]}
             />
+            {cut ? <p className="mt-2 text-ui-xs text-on-tone">Cuenta semanas enteras.</p> : null}
           </Card>
 
           {top > 0 ? (
@@ -77,7 +80,7 @@ export function AllNumbers({ stats, extras, range }: { stats: UserStats; extras:
           </Card>
 
           <Card title="Dos veces en un día">
-            <p className="mt-1.5 text-ui-sm text-on-tone">{doubleDaysText(extras.doubleDays, range)}</p>
+            <p className="mt-1.5 text-ui-sm text-on-tone">{doubleDaysText(extras.doubleDays, phrase)}</p>
           </Card>
         </div>
       </Section>

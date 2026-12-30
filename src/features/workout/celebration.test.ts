@@ -28,6 +28,7 @@ const badge = (o: Partial<BadgeChange> = {}): BadgeChange => ({
   progressBefore: 2,
   progressAfter: 3,
   nextThreshold: 10,
+  floor: 0,
   maxLevel: 4,
   ...o,
 });

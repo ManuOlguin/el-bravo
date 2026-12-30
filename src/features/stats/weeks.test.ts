@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { averageMinutes, consistency, dayHeight, didNotScore, goalPath, weekColumns, weekState, weekTitle, weeksSinceMet, weeksWithHistory, type GoalWeek } from "./weeks";
+import { averageMinutes, consistency, cutWeek, cutsWeeks, dayHeight, didNotScore, goalPath, weekColumns, weekState, weekTitle, weeksSinceMet, weeksWithHistory, type GoalWeek } from "./weeks";
 
 const week = (weekKey: string, total: number, current = false, goal = 3): GoalWeek => ({
   weekKey,
@@ -54,6 +54,9 @@ describe("weekColumns", () => {
     const cols = weekColumns([{ ...week("2026-12-14", 3), days: 2 }, { ...week("2026-12-21", 2, true), days: 1 }]);
     expect(cols.slice(0, 2)).toMatchObject([{ days: 2, state: "met" }, { days: 1, missing: 1, state: "current" }]);
   });
+  it("un período que ya terminó no completa con semanas que no llegaron", () => {
+    expect(weekColumns([week("2026-10-05", 3), week("2026-10-12", 1)]).map((c) => c.state)).toEqual(["met", "partial"]);
+  });
   it("sin historia no dibuja nada", () => expect(weekColumns([])).toEqual([]));
 });
 
@@ -107,10 +110,29 @@ it("weekTitle", () => {
   expect(weekTitle("2026-12-21", "2026-12-21")).toBe("Esta semana");
   expect(weekTitle("2026-12-14", "2026-12-21")).toBe("14 al 20 dic");
   expect(weekTitle("2026-11-30", "2026-12-21")).toBe("30 nov al 6 dic");
+  expect(weekTitle("2026-11-30", "2026-12-21", { from: "2026-12-02", to: "2026-12-06" })).toBe("2 al 6 dic");
+  expect(weekTitle("2026-12-21", "2026-12-21", { from: "2026-12-23", to: "2026-12-23" })).toBe("23 dic");
 });
 
 it("didNotScore solo marca cuando había temporada y no sumó en ninguna", () => {
   expect(didNotScore([])).toBe(false);
   expect(didNotScore([{ points: 0 }])).toBe(true);
   expect(didNotScore([{ points: 0 }, { points: 12 }])).toBe(false);
+});
+
+describe("semanas cortadas por el período", () => {
+  const today = "2026-12-23"; // miércoles
+  it("la primera y la última pueden entrar a medias", () => {
+    const period = { from: "2026-12-02", to: "2026-12-15" };
+    expect(cutWeek("2026-11-30", period, today)).toEqual({ from: "2026-12-02", to: "2026-12-06" });
+    expect(cutWeek("2026-12-07", period, today)).toBeNull();
+    expect(cutWeek("2026-12-14", period, today)).toEqual({ from: "2026-12-14", to: "2026-12-15" });
+    expect(cutsWeeks(period, today)).toBe(true);
+  });
+  it("terminar hoy no corta la semana en curso: lo que falta todavía no llegó", () => {
+    expect(cutWeek("2026-12-21", { from: "2026-12-14", to: today }, today)).toBeNull();
+    expect(cutWeek("2026-12-21", { from: "2026-12-14", to: "2026-12-22" }, today)).toEqual({ from: "2026-12-21", to: "2026-12-22" });
+    expect(cutsWeeks({ from: "2026-12-14", to: today }, today)).toBe(false);
+    expect(cutsWeeks({ from: "2026-12-07", to: "2026-12-27" }, today)).toBe(false);
+  });
 });

@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { ActionMenu, Button, cn, toast, type ActionMenuItem } from "@/src/components/ui";
+import { ActionMenu, Button, cn, type ActionMenuItem } from "@/src/components/ui";
 import { ExerciseNameButton } from "@/src/features/exercises";
 import { isPendingExerciseId } from "@/src/features/routines-share/match";
 import { DropRows, NoWeight } from "../DropRows";
@@ -8,6 +8,7 @@ import { setLabels, type PreviousSetLike } from "../format";
 import { SetKindSheet } from "../SetKindSheet";
 import { SetNumberField } from "../SetNumberField";
 import { logColumns, setField } from "../set-row-style";
+import { holdClass, sortAnchor, useHold, type SortControls } from "../sort";
 import { isEmptySet, type ExerciseDraft, type SetDraft, type WorkoutAction } from "../state";
 
 type Props = {
@@ -90,35 +91,29 @@ function LogSetRow({ exercise: ex, set, number, previous, dispatch, undoable, er
 /** Un ejercicio de un entrenamiento que ya pasó: sus series, sin cronómetro ni tildes. Todo lo cargado cuenta como hecho. */
 export function LogExercise({
   exercise: ex,
-  index,
-  count,
   errorIndex,
   errors,
   previous,
   dispatch,
   undoable,
+  sort,
 }: Props & {
-  index: number;
-  count: number;
+  sort?: SortControls;
   /** Su lugar en lo que se manda: los ejercicios vacíos no van, y los errores vienen numerados sin ellos. */
   errorIndex: number;
   errors: Record<string, string[]>;
 }) {
   const { name, id, measureType } = ex.exercise;
   const sent = ex.sets.filter((s) => !isEmptySet(s));
-  const move = (dir: -1 | 1) => {
-    dispatch({ type: "moveExercise", key: ex.key, dir });
-    toast(`${dir < 0 ? "Subiste" : "Bajaste"} ${name}.`);
-  };
+  const hold = useHold(sort?.hold);
   const items: ActionMenuItem[] = [
-    ...(index > 0 ? [{ id: "up", label: "Subir", onSelect: () => move(-1) }] : []),
-    ...(index < count - 1 ? [{ id: "down", label: "Bajar", onSelect: () => move(1) }] : []),
+    ...(sort ? [{ id: "sort", label: "Ordenar", onSelect: sort.open }] : []),
     { id: "remove", label: "Quitar", danger: true, onSelect: () => undoable({ type: "removeExercise", key: ex.key }, `Quitaste ${name}.`) },
   ];
   return (
     <section aria-label={name} className="rounded-card bg-surface-1 px-2.5 pt-4 pb-3">
       <div className="flex items-start gap-2 pl-1">
-        <h3 className="min-w-0 flex-1 font-title text-ui-md break-words">{isPendingExerciseId(id) ? name : <ExerciseNameButton exerciseId={id} name={name} />}</h3>
+        <h3 {...hold} {...sortAnchor} className={cn("-my-2 min-w-0 flex-1 py-2 font-title text-ui-md break-words", holdClass)}>{isPendingExerciseId(id) ? name : <ExerciseNameButton exerciseId={id} name={name} />}</h3>
         <ActionMenu label={`Opciones de ${name}`} title={name} items={items} className="-mt-3" />
       </div>
       <div aria-hidden="true" className={cn(logColumns, "mt-1 text-[length:min(var(--text-ui-xs),15px)] text-fg-muted")}>

@@ -7,10 +7,11 @@ import { Button, IconButton, Sheet, SheetOption, toastResult } from "@/src/compo
 import { toWho } from "@/src/lib/person";
 import { plural } from "@/src/lib/plural";
 import { setMemberRoleAction } from "@/src/server/actions/groups";
-import { canKick, canSetRole, isGroupOwner } from "@/src/server/groups/permissions";
+import { canKick, canSetRole, canStepDown, isGroupOwner } from "@/src/server/groups/permissions";
 import type { GroupDTO } from "@/src/server/groups/queries";
 import { KickSheet } from "./KickSheet";
 import { orOffline } from "./offline";
+import { StepDownDialog } from "./StepDownDialog";
 
 type Member = GroupDTO["members"][number];
 
@@ -34,14 +35,17 @@ export function MembersSheet({
 }) {
   const [picked, setPicked] = useState<Member | null>(null);
   const [kicking, setKicking] = useState<Member | null>(null);
+  const [steppingDown, setSteppingDown] = useState(false);
+  /** Hay otra hoja en el lugar de esta. */
+  const replaced = !!picked || !!kicking || steppingDown;
   const isAdmin = group.myRole === "admin";
   const detail = (m: Member) => (isGroupOwner(group, m.userId) ? "Dueño del grupo · admin" : m.role === "admin" ? "Admin" : undefined);
   return (
     <>
       <Sheet
-        open={open && !picked && !kicking}
-        // Al pasar a las opciones de alguien esta también avisa que se cerró: ahí no hay que salir.
-        onClose={() => !picked && !kicking && onClose()}
+        open={open && !replaced}
+        // Al pasar a otra hoja esta también avisa que se cerró: ahí no hay que salir.
+        onClose={() => !replaced && onClose()}
         title={plural(group.members.length, "miembro", "miembros")}
       >
         <ul className="grid grid-cols-1 gap-2">
@@ -66,6 +70,11 @@ export function MembersSheet({
             );
           })}
         </ul>
+        {canStepDown(group, viewerId) ? (
+          <Button variant="plain" fullWidth className="mt-4 -mb-2" onClick={() => setSteppingDown(true)}>
+            Dejar de ser admin
+          </Button>
+        ) : null}
         <Button
           variant="plain"
           fullWidth
@@ -95,6 +104,7 @@ export function MembersSheet({
       {kicking ? (
         <KickSheet key={kicking.userId} groupId={group.id} member={{ userId: kicking.userId, name: nameOf(kicking) }} seasonActive={seasonActive} open onClose={() => setKicking(null)} />
       ) : null}
+      <StepDownDialog open={steppingDown} onClose={() => setSteppingDown(false)} groupId={group.id} viewerId={viewerId} />
     </>
   );
 }

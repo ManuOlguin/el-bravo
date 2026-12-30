@@ -2,6 +2,7 @@
 /** Server Actions de rutinas (W2-1 Task 2, roadmap D10). Solo el dueño puede ver, editar o borrar. */
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { saveWorkoutAsRoutine } from "@/src/features/workout/server/save-as-routine";
 import { requireUser } from "@/src/server/auth/dal";
 import { fail, ok, parseInput, runAction, type ActionResult } from "@/src/server/http/result";
 import {
@@ -57,6 +58,20 @@ export async function createRoutineAction(input: RoutineInput): Promise<ActionRe
     const { routineId } = await createRoutine(user.id, parsed.data);
     revalidateRoutines();
     return ok({ routineId }, "Rutina creada");
+  });
+}
+
+/** "Guardar como rutina": lo que se armó sobre la marcha en un entrenamiento sin rutina. */
+export async function saveWorkoutAsRoutineAction(activityId: string, name: string): Promise<ActionResult<{ routineId: string; name: string }>> {
+  return guard(async () => {
+    const user = await requireUser();
+    const id = idSchema.safeParse(activityId);
+    if (!id.success) return fail("No encontramos ese entrenamiento.");
+    const parsed = parseInput(routineInputSchema.shape.name, name);
+    if (!parsed.ok) return parsed.result;
+    const { routineId } = await saveWorkoutAsRoutine(user.id, id.data, parsed.data);
+    revalidateRoutines();
+    return ok({ routineId, name: parsed.data }, "Rutina creada");
   });
 }
 

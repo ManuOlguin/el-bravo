@@ -22,13 +22,13 @@ export function monthOfWeek(days: Record<LocalDate, number>, weekKey: WeekKey): 
 
 /**
  * Lo que está elegido según la dirección: `?dia=` y `?mes=`. El mes va solo si no es el que se vería igual (el del día, o el de
- * hoy). Lo que no existe no filtra nada.
+ * `last`: hoy, o el final del período). Lo que no existe no filtra nada.
  */
-export function pickedFrom(params: { dia?: unknown; mes?: unknown }, days: Record<LocalDate, number>, today: LocalDate): { day: LocalDate | null; month: Month } {
+export function pickedFrom(params: { dia?: unknown; mes?: unknown }, days: Record<LocalDate, number>, last: LocalDate): { day: LocalDate | null; month: Month } {
   const day = typeof params.dia === "string" && Object.hasOwn(days, params.dia) ? params.dia : null;
-  const first = Object.keys(days).reduce((min, d) => (d < min ? d : min), today);
-  const valid = typeof params.mes === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(params.mes) && params.mes >= monthKey(first) && params.mes <= monthKey(today);
-  return { day, month: valid ? (params.mes as Month) : monthKey(day ?? today) };
+  const first = Object.keys(days).reduce((min, d) => (d < min ? d : min), last);
+  const valid = typeof params.mes === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(params.mes) && params.mes >= monthKey(first) && params.mes <= monthKey(last);
+  return { day, month: valid ? (params.mes as Month) : monthKey(day ?? last) };
 }
 
 /** Los lunes de todas las semanas que tocan el mes. */

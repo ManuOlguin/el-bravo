@@ -1,15 +1,14 @@
 export type SeasonUpcoming = {
   state: "upcoming";
   season: string;
-  /** "11 ene al 28 mar" */
-  dates: string;
-  /** "Empieza en 15 días" */
-  startsIn: string;
-  /** "11 ene" */
-  startDate: string;
-  joined: boolean;
+  /** Cuántos días faltan. 0: empieza hoy. */
+  days: number;
+  /** Debajo de la cuenta: el grupo en Inicio, las fechas en el grupo. */
+  detail: string;
   /** Abre el grupo desde toda la tarjeta. */
   href?: string;
+  /** Debajo de otra temporada: la misma cuenta en un renglón. La pantalla lleva un solo número gigante. */
+  small?: boolean;
 };
 export type SeasonPending =
   | { state: "unpublished"; group: string; season: string; /** Abre el grupo desde toda la tarjeta. */ href?: string; /** Solo para quien es admin. */ publishHref?: string }
@@ -38,9 +37,11 @@ export function seasonCopy(s: SeasonPending): SeasonCopy {
   }
 }
 
-/** Sumado, dice cuándo arranca; si no, qué ganás con sumarte ahora. */
-export const upcomingText = ({ joined, startDate }: Pick<SeasonUpcoming, "joined" | "startDate">) =>
-  joined ? `Arranca el ${startDate}. Ya estás adentro.` : "Sumate ahora y arrancás desde el primer día.";
+/** "12" y "días para Verano 27": se leen de corrido. */
+export function countdownCopy(season: string, days: number): { big: string; text: string } {
+  if (days <= 0) return { big: "Hoy", text: `empieza ${season}` };
+  return { big: String(days), text: `${days === 1 ? "día" : "días"} para ${season}` };
+}
 
 /** Por qué no competís: se anularon tus puntos, te fuiste, o el recálculo todavía no te sumó. */
 export type Outside = "disqualified" | "left" | "pending";

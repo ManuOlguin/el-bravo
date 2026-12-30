@@ -6,6 +6,7 @@ import { parseDrops } from "@/src/lib/sets";
 import { AuthError } from "@/src/server/auth/errors";
 import { primaryGroupKeyOf, visibleTo } from "@/src/server/exercises/catalog";
 import type { MuscleWeight } from "@/src/components/game";
+import { awardBadges } from "@/src/server/badges/award";
 import { copyRoutineName, planExerciseCopies } from "./copy-plan";
 import { routineMuscles } from "./muscles";
 import { buildVisibleNameIndex } from "@/src/server/exercises/name-index";
@@ -300,7 +301,7 @@ async function duplicateExercise(tx: Tx, userId: string, e: CopySourceExerciseRo
  * La privada de otro, una inexistente o la de un autor desactivado → `NOT_FOUND`. `own` = era una rutina del propio usuario.
  */
 export async function copyRoutine(userId: string, routineId: string): Promise<{ routineId: string; own: boolean }> {
-  const result = await prisma.$transaction(
+  const { authorId, ...result } = await prisma.$transaction(
     async (tx) => {
       const src = await tx.routine.findUnique({ where: { id: routineId }, include: copySourceInclude });
       const own = src?.userId === userId;
@@ -357,11 +358,12 @@ export async function copyRoutine(userId: string, routineId: string): Promise<{ 
           })),
         })),
       });
-      return { routineId: r.id, own };
+      return { routineId: r.id, own, authorId: src.userId };
     },
     // Hasta 40 ejercicios (+ duplicados) contra TiDB: el default de 5 s de Prisma queda justo.
     { timeout: 20_000, maxWait: 5_000 }
   );
+  if (!result.own) await awardBadges(authorId, "copies");
   return result;
 }
 

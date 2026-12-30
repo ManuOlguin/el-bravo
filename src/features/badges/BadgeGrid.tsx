@@ -1,16 +1,51 @@
-import { cn } from "@/src/components/ui";
+"use client";
+import { useState } from "react";
+import { Sheet } from "@/src/components/ui";
 import type { UserBadgeView } from "@/src/server/badges/types";
-import { BadgeCard } from "./BadgeCard";
+import { BadgeDetail } from "./BadgeDetail";
+import { BadgeRing } from "./BadgeRing";
+import { nameParts, rankName, stretch } from "./ranks";
+import "./badges.css";
 
-/** Grilla de insignias: 3 columnas en el celular, 4 desde `sm:`. */
-export function BadgeGrid({ badges, timezone, className }: { badges: UserBadgeView[]; timezone?: string; className?: string }) {
+function BadgeName({ name }: { name: string }) {
+  const { glued, rest } = nameParts(name);
   return (
-    <ul className={cn("grid grid-cols-3 gap-2 sm:grid-cols-4", className)}>
-      {badges.map((b) => (
-        <li key={b.code} className="min-w-0">
-          <BadgeCard badge={b} timezone={timezone} />
-        </li>
-      ))}
-    </ul>
+    <span className="badge-name">
+      {glued ? <span>{glued}</span> : null}
+      {glued && rest ? " " : null}
+      {rest}
+    </span>
+  );
+}
+
+/** Las insignias en el orden en que llegan. Al tocar una se abre su detalle. */
+export function BadgeGrid({ badges, own, tz }: { badges: UserBadgeView[]; own: boolean; tz: string }) {
+  const [picked, setPicked] = useState<UserBadgeView | null>(null);
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="badge-box">
+      <ul className="badge-grid">
+        {badges.map((b) => (
+          <li key={b.code} className="min-w-0">
+            <button
+              type="button"
+              aria-label={`${b.name}, ${b.level > 0 ? rankName(b.level) : "sin ganar"}`}
+              data-off={b.level <= 0 || undefined}
+              className="badge-tile rounded-key active:bg-fg/10"
+              onClick={() => {
+                setPicked(b);
+                setOpen(true);
+              }}
+            >
+              <BadgeRing iconKey={b.iconKey} level={b.level} progress={own ? stretch(b) : 0} />
+              <BadgeName name={b.name} />
+            </button>
+          </li>
+        ))}
+      </ul>
+      <Sheet open={open} onClose={() => setOpen(false)} title={picked?.name ?? ""}>
+        {picked ? <BadgeDetail badge={picked} own={own} tz={tz} /> : null}
+      </Sheet>
+    </div>
   );
 }

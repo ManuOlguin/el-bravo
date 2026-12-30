@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { daysBetween, formatHours, formatWeight, startsInLabel, timeLeftLabel, weekdayIndex } from "./format";
+import { daysBetween, formatHours, formatWeight, timeLeftLabel, weekdayIndex } from "./format";
 
 describe("format de temporada", () => {
   it("daysBetween cuenta días calendario", () => {
@@ -7,12 +7,10 @@ describe("format de temporada", () => {
     expect(daysBetween("2026-11-01", "2026-12-01")).toBe(30);
     expect(daysBetween("2026-11-05", "2026-11-01")).toBe(-4);
   });
-  it("tiempo restante y faltante", () => {
+  it("tiempo restante", () => {
     expect(timeLeftLabel("2026-11-10", "2026-11-10")).toBe("Último día");
     expect(timeLeftLabel("2026-11-10", "2026-11-11")).toBe("Queda 1 día");
     expect(timeLeftLabel("2026-11-10", "2026-11-20")).toBe("Quedan 10 días");
-    expect(startsInLabel("2026-11-10", "2026-11-11")).toBe("Empieza mañana");
-    expect(startsInLabel("2026-11-10", "2026-11-13")).toBe("Empieza en 3 días");
   });
   it("pesos con coma decimal", () => {
     expect(formatWeight(1.5)).toBe("×1,5");

@@ -1,6 +1,6 @@
 /** Cuentas de Stats que salen de `UserStats`. Puras: sin base y sin zona del proceso. */
-import { addDays, addWeeks, type LocalDate, type WeekKey } from "@/src/lib/time";
-import type { UserStats } from "@/src/server/stats";
+import { addDays, addWeeks, weekKeyOfLocalDate, type LocalDate, type WeekKey } from "@/src/lib/time";
+import type { DateRange, UserStats } from "@/src/server/stats";
 import { countedWeeks } from "@/src/server/stats/week";
 
 /** Escritos acá y no con `Intl`: Node y el navegador abrevian distinto ("sep" y "sept") y la hidratación falla. */
@@ -27,13 +27,13 @@ export function weekState(w: GoalWeek): Exclude<WeekState, "future"> {
   return weekTotal(w) > 0 ? "partial" : "none";
 }
 
-/** Las últimas `count` semanas. Con menos historia, completa a la derecha con las que todavía no llegan. */
+/** Las últimas `count` semanas. Con menos historia, completa a la derecha con las que todavía no llegan; si la última ya terminó, no hay nada que completar. */
 export function weekColumns(weeks: GoalWeek[], count = 12): WeekColumn[] {
   const shown = weeks.slice(-count).map((w): WeekColumn => {
     const state = weekState(w);
     return { weekKey: w.weekKey, goal: w.goal, days: w.days, missing: state === "current" ? w.goal - weekTotal(w) : 0, state };
   });
-  while (shown.length && shown.length < count) {
+  while (weeks[weeks.length - 1]?.current && shown.length < count) {
     const last = shown[shown.length - 1];
     shown.push({ weekKey: addWeeks(last.weekKey, 1), goal: last.goal, days: 0, missing: 0, state: "future" });
   }
@@ -92,12 +92,25 @@ export function averageMinutes(weeks: WeekMinutes[]): number {
   return weeks.length ? weeks.reduce((n, w) => n + w.minutes, 0) / weeks.length : 0;
 }
 
-/** "Esta semana", "14 al 20 dic" o "30 nov al 6 dic". */
-export function weekTitle(weekKey: WeekKey, current: WeekKey): string {
-  if (weekKey === current) return "Esta semana";
+/** Los días de esa semana que entran en el período, si no entra completa. Los que todavía no llegaron no cuentan como afuera. */
+export function cutWeek(weekKey: WeekKey, period: DateRange, today: LocalDate): DateRange | null {
   const end = addDays(weekKey, 6);
-  const start = weekKey.slice(0, 7) === end.slice(0, 7) ? String(Number(weekKey.slice(8))) : shortDate(weekKey);
-  return `${start} al ${shortDate(end)}`;
+  const lastDay = end > today ? today : end;
+  if (period.from <= weekKey && period.to >= lastDay) return null;
+  return { from: period.from > weekKey ? period.from : weekKey, to: period.to < end ? period.to : end };
+}
+
+/** El período empieza o termina a mitad de una semana. */
+export const cutsWeeks = (period: DateRange, today: LocalDate) =>
+  [period.from, period.to].some((d) => cutWeek(weekKeyOfLocalDate(d), period, today) !== null);
+
+/** "Esta semana", "14 al 20 dic" o "30 nov al 6 dic". Con `cut`, los días de esa semana que entran en el período. */
+export function weekTitle(weekKey: WeekKey, current: WeekKey, cut: DateRange | null = null): string {
+  if (weekKey === current && !cut) return "Esta semana";
+  const { from, to } = cut ?? { from: weekKey, to: addDays(weekKey, 6) };
+  if (from === to) return shortDate(from);
+  const start = from.slice(0, 7) === to.slice(0, 7) ? String(Number(from.slice(8))) : shortDate(from);
+  return `${start} al ${shortDate(to)}`;
 }
 
 /** Contó para alguna temporada y en ninguna sumó. Sin temporada no se marca nada. */

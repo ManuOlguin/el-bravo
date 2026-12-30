@@ -5,6 +5,8 @@ import { describe, expect, it } from "vitest";
 /** Quién puede leer la tabla sin pasar por `visibility.ts`, y por qué. */
 const ALLOWED: Record<string, string> = {
   "src/server/stats/history.ts": "historial propio",
+  "src/server/badges/load.ts": "insignias; solo temporadas publicadas",
+  "src/server/badges/award.ts": "solo quiénes compitieron, para recalcularles las insignias",
   "src/server/notifications/emit.ts": "arma el plan; filtra por modo antes de mandar",
   "src/features/workout/server/queries.ts": "efectos propios; la acción los filtra con visibleScoringEffects",
   "src/features/workout/server/points.ts": "los puntos de un entrenamiento; los ajenos, solo de `openSeasonIds`",

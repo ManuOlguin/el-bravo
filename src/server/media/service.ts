@@ -2,6 +2,7 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import { prisma } from "@/src/lib/db";
 import { requireGroupAdmin, requireUser, AuthError, type SessionUser } from "@/src/server/auth/dal";
+import { awardBadges } from "@/src/server/badges/award";
 import { fail, ok, type ActionResult } from "@/src/server/http/result";
 import {
   MAX_ACTIVITY_PHOTOS,
@@ -161,6 +162,8 @@ export async function confirmUpload(
       await deleteKeysQuietly([key, thumbKey]);
       return fail(LIMIT_REACHED);
     }
+    // Sin aviso: hay quien no quiere que se hable de sus fotos.
+    await awardBadges(user.id, "activities", { quiet: true });
     return ok({ id: result.id, url }, "Foto guardada");
   }
 
@@ -200,6 +203,7 @@ export async function deleteActivityMedia(mediaId: string): Promise<ActionResult
       if (m.position !== i) await tx.activityMedia.update({ where: { id: m.id }, data: { position: i } });
     }
   });
+  await awardBadges(user.id, "activities", { quiet: true });
   if (isStorageConfigured()) await deleteKeysQuietly(objectKeysOf(media, publicBaseUrl()));
   return ok(undefined, "Foto borrada");
 }

@@ -15,6 +15,7 @@ function act(
     startedAt: zonedToUtc(localDate, localTime, TZ),
     durationMinutes: 45,
     categorySlug: "strength",
+    hasPhoto: false,
     sets: [],
     ...over,
   };
@@ -87,6 +88,8 @@ describe("computeMetric", () => {
   describe("muscle_sets", () => {
     const set = (completed: boolean, groups: { groupKey: string; percentage: number }[]) => ({
       completed,
+      exerciseId: "e1",
+      volumeKg: 0,
       muscleGroups: groups,
     });
 
@@ -140,5 +143,48 @@ describe("computeMetric", () => {
     expect(computeMetric("early_workouts", { beforeHour: 8 }, ctx(acts))).toBe(2);
     expect(computeMetric("early_workouts", {}, ctx(acts))).toBe(2);
     expect(computeMetric("early_workouts", { beforeHour: 6 }, ctx(acts))).toBe(1);
+  });
+
+  it("goal_weeks suma todas las cumplidas, aunque una floja las corte", () => {
+    const acts = ["2026-09-07", "2026-09-08", "2026-09-14", "2026-09-21", "2026-09-22"].map((d) => act(d));
+    expect(computeMetric("goal_weeks", {}, ctx(acts, 2))).toBe(2);
+    expect(computeMetric("best_goal_streak", {}, ctx(acts, 2))).toBe(1);
+  });
+
+  it("full_weeks cuenta días distintos y no premia más de 5", () => {
+    const week = (monday: string, days: number) => Array.from({ length: days }, (_, i) => act(addDays(monday, i)));
+    expect(computeMetric("full_weeks", { minDays: 5 }, ctx([...week("2026-09-07", 5), ...week("2026-09-14", 7), ...week("2026-09-21", 4), act("2026-09-21", "08:00")]))).toBe(2);
+  });
+
+  it("long_workouts: 90 minutos justos cuentan", () => {
+    const acts = [89, 90, 120].map((durationMinutes) => act("2026-10-01", "18:00", { durationMinutes }));
+    expect(computeMetric("long_workouts", { minMinutes: 90 }, ctx(acts))).toBe(2);
+  });
+
+  it("volume_kg y distinct_exercises miran solo las series completas", () => {
+    const s = (exerciseId: string, volumeKg: number, completed = true) => ({ completed, exerciseId, volumeKg, muscleGroups: [] });
+    const acts = [act("2026-10-01", "18:00", { sets: [s("banca", 480.4), s("banca", 400.2), s("remo", 300, false)] }), act("2026-10-02", "18:00", { sets: [s("prensa", 1000)] })];
+    expect(computeMetric("volume_kg", {}, ctx(acts))).toBe(1881);
+    expect(computeMetric("distinct_exercises", {}, ctx(acts))).toBe(2);
+  });
+
+  it("late_workouts: 21:00 cuenta y 20:59 no", () => {
+    expect(computeMetric("late_workouts", { fromHour: 21 }, ctx([act("2026-10-01", "20:59"), act("2026-10-01", "21:00"), act("2026-10-01", "23:30")]))).toBe(2);
+  });
+
+  it("fin de semana y lunes van por el día local; dos el mismo lunes son uno", () => {
+    // El domingo 23:30 de Argentina ya es lunes en UTC.
+    const acts = [act("2026-10-03"), act("2026-10-04", "23:30"), act("2026-10-05", "08:00"), act("2026-10-05", "19:00"), act("2026-10-06")];
+    expect(computeMetric("weekend_workouts", {}, ctx(acts))).toBe(2);
+    expect(computeMetric("weekday_days", { weekday: 1 }, ctx(acts))).toBe(1);
+  });
+
+  it("photo_workouts cuenta entrenamientos, no fotos", () => {
+    expect(computeMetric("photo_workouts", {}, ctx([act("2026-10-01", "18:00", { hasPhoto: true }), act("2026-10-02")]))).toBe(1);
+  });
+
+  it("lo que no sale de los entrenamientos es cuántas veces pasó", () => {
+    expect(computeMetric("reactions_given", {}, { ...ctx([]), events: { reactions_given: [new Date(), new Date()] } })).toBe(2);
+    expect(computeMetric("season_titles", {}, ctx([]))).toBe(0);
   });
 });

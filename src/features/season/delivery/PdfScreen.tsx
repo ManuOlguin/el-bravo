@@ -6,8 +6,9 @@ import { Button, Card, Modal, PageHeader, Segmented, toast, toastResult } from "
 import { orOffline } from "@/src/features/group/offline";
 import { useLeaveTo } from "@/src/lib/nav/back";
 import { publishSeasonResultsAction, requestResultsPdfAction } from "@/src/server/actions/seasons";
-import { savePdf } from "./save-pdf";
+import { saveFile } from "./save-file";
 
+type Format = "pdf" | "json";
 type Sheet = "award" | "podium" | "table";
 type Props = {
   groupId: string;
@@ -27,27 +28,30 @@ export function PdfScreen({ groupId, groupName, seasonId, seasonName, awards, pu
   const router = useRouter();
   const leaveTo = useLeaveTo();
   const [sheet, setSheet] = useState<Sheet>(sample ? "award" : "podium");
-  const [ready, setReady] = useState<File | null>(null);
+  const [ready, setReady] = useState<{ file: File; format: Format } | null>(null);
   const [asking, setAsking] = useState(false);
   const [saving, startSave] = useTransition();
+  const [format, setFormat] = useState<Format>("pdf");
   const [publishing, startPublish] = useTransition();
 
-  const download = () =>
+  const download = (format: Format) => {
+    setFormat(format);
     startSave(async () => {
-      const r = await orOffline(requestResultsPdfAction(seasonId)); // un link nuevo cada vez: sirve una sola
+      const r = await orOffline(requestResultsPdfAction(seasonId, format)); // un link nuevo cada vez: sirve una sola
       if (!r.ok) {
         toast.error(r.error);
         return;
       }
       try {
-        const { file, canShare } = await savePdf(r.data);
-        setReady(canShare ? file : null);
+        const { file, canShare } = await saveFile(r.data);
+        setReady(canShare ? { file, format } : null);
         toast.success(`Se descargó ${r.data.fileName}`);
         router.refresh();
       } catch (e) {
         toast.error(e instanceof TypeError || !(e instanceof Error) ? "No se pudo descargar. Probá de nuevo." : e.message);
       }
     });
+  };
   const share = async (file: File) => {
     try {
       await navigator.share({ files: [file] });
@@ -69,14 +73,17 @@ export function PdfScreen({ groupId, groupName, seasonId, seasonName, awards, pu
           <div className="mt-2 grid grid-cols-1 gap-2 text-ui-sm">
             {awards ? (
               <p>
-                <b>{awards === 1 ? "1 hoja de premio" : `${awards} hojas de premios`}</b>, {awards === 1 ? "" : "una por premio, "}para recortar o ensobrar.
+                <b>{awards === 1 ? "1 hoja de premio" : `${awards} hojas de premios`}</b>, {awards === 1 ? "" : "una por premio, "}para recortar o ensobrar. Abajo, el segundo y el tercero.
               </p>
             ) : null}
             <p>
               <b>El podio</b>, en una hoja.
             </p>
             <p>
-              <b>La tabla completa</b>.
+              <b>La tabla completa</b> y los números de cada uno.
+            </p>
+            <p>
+              <b>La temporada en números</b>.
             </p>
           </div>
         </Card>
@@ -86,13 +93,17 @@ export function PdfScreen({ groupId, groupName, seasonId, seasonName, awards, pu
         </Card>
 
         <div className="text-center">
-          <Button size="lg" fullWidth pending={saving} disabled={publishing} onClick={download}>
+          <Button size="lg" fullWidth pending={saving && format === "pdf"} disabled={saving || publishing} onClick={() => download("pdf")}>
             Descargar PDF
           </Button>
+          <Button variant="secondary" fullWidth className="mt-3" pending={saving && format === "json"} disabled={saving || publishing} onClick={() => download("json")}>
+            Descargar datos
+          </Button>
+          <p className="mt-2 text-ui-xs text-fg-muted">Todo lo del PDF en un archivo, para dárselo a una IA.</p>
           {published || opened ? null : <p className="mt-2 text-ui-xs text-fg-muted">El grupo va a ver que los abriste.</p>}
           {ready ? (
-            <Button variant="secondary" fullWidth className="mt-3" onClick={() => void share(ready)}>
-              Compartir PDF
+            <Button variant="secondary" fullWidth className="mt-3" onClick={() => void share(ready.file)}>
+              {ready.format === "pdf" ? "Compartir PDF" : "Compartir datos"}
             </Button>
           ) : null}
           {published ? null : (
@@ -136,6 +147,12 @@ function Paper({ sheet, sample, footer }: { sheet: Sheet; sample: Props["sample"
               <p className="mt-4 text-ui-xl">{HIDDEN}</p>
             </div>
             <p className="mt-4 text-ui-xs">Recortá por la línea punteada.</p>
+            {[2, 3].map((n) => (
+              <p key={n} className="mt-2 flex gap-3 text-ui-sm">
+                <span>{n}.º</span>
+                <span className="flex-1 text-left">{HIDDEN}</span>
+              </p>
+            ))}
           </>
         ) : sheet === "podium" ? (
           <>

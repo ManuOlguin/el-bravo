@@ -4,7 +4,7 @@ import { Document, Font, Page, StyleSheet, Text, View, renderToBuffer } from "@r
 import { FIXED_COLORS } from "@/src/lib/fixed-colors";
 import { plural } from "@/src/lib/plural";
 import type { ResultsDocument } from "../results";
-import { clip, clipWords, fitNames } from "./fit";
+import { clip, clipWords, fitNames, textWidth } from "./fit";
 
 const font = (file: string) => path.join(process.cwd(), "src/server/seasons/pdf/fonts", file);
 const WEIGHTS = [400, 600, 800];
@@ -17,9 +17,11 @@ const INK = FIXED_COLORS["on-primary"];
 const s = StyleSheet.create({
   page: { fontFamily: ["Mona", "MonaExt"], color: INK, padding: 48, paddingBottom: 72 },
   center: { flexGrow: 1, justifyContent: "center", alignItems: "center", textAlign: "center" },
-  cut: { width: "100%", borderWidth: 2, borderStyle: "dashed", borderColor: INK, borderRadius: 14, paddingVertical: 64, paddingHorizontal: 24, alignItems: "center", textAlign: "center" },
+  cut: { width: "100%", borderWidth: 2, borderStyle: "dashed", borderColor: INK, borderRadius: 14, paddingVertical: 48, paddingHorizontal: 24, alignItems: "center", textAlign: "center" },
   title: { fontSize: 34, fontWeight: 800, textAlign: "center" },
   row: { flexDirection: "row", paddingVertical: 5, fontSize: 13 },
+  cell: { width: "50%", paddingRight: 16, marginBottom: 26 },
+  head: { flexDirection: "row", alignItems: "flex-end", paddingBottom: 6, marginBottom: 4, fontSize: 10, fontWeight: 600, borderBottomWidth: 1, borderColor: INK },
   footer: { position: "absolute", bottom: 32, left: 48, right: 48, fontSize: 11, textAlign: "center" },
 });
 
@@ -51,8 +53,91 @@ function AwardPage({ doc, award }: { doc: ResultsDocument; award: ResultsDocumen
           {award.value ? <Text style={{ fontSize: 18, fontWeight: 600, marginTop: 8 }}>{award.value}</Text> : null}
           <Text style={{ fontSize: 18, fontWeight: 800, marginTop: 20 }}>{points}</Text>
         </View>
-        <Text style={{ fontSize: 12, marginTop: 24 }}>Recortá por la línea punteada.</Text>
+        <Text style={{ fontSize: 12, marginTop: 16 }}>Recortá por la línea punteada.</Text>
+        {award.runnersUp.length ? (
+          <View style={{ width: RUNNERS.width, marginTop: 24 }}>
+            {award.runnersUp.map((r) => (
+              <Runner key={r.rank} {...r} />
+            ))}
+          </View>
+        ) : null}
       </View>
+      <Footer doc={doc} />
+    </Page>
+  );
+}
+
+/** Segundo y tercero van debajo del recuadro: para contarlos en la entrega, sin que queden en el papel del ganador. Un renglón cada uno. */
+const RUNNERS = { width: 440, rank: 32, size: 14 };
+function Runner({ rank, names, value }: ResultsDocument["awards"][number]["runnersUp"][number]) {
+  const room = RUNNERS.width - RUNNERS.rank - textWidth(value) * RUNNERS.size - 16;
+  const who = fitNames(names, { width: room, height: RUNNERS.size * 1.5, largest: RUNNERS.size });
+  return (
+    <View wrap={false} style={{ flexDirection: "row", alignItems: "center", paddingVertical: 4, fontSize: RUNNERS.size }}>
+      <Text style={{ width: RUNNERS.rank, textAlign: "left" }}>{rank}.º</Text>
+      <Text style={{ flex: 1, textAlign: "left", fontWeight: 800, fontSize: who.size }}>{who.text}</Text>
+      <Text style={{ paddingLeft: 16 }}>{value}</Text>
+    </View>
+  );
+}
+
+const capital = (text: string) => text.charAt(0).toLocaleUpperCase("es-AR") + text.slice(1);
+
+function NumbersPage({ doc }: { doc: ResultsDocument }) {
+  const width = PAGE_WIDTH / 2 - 16;
+  return (
+    <Page size="A4" style={s.page}>
+      <Text style={s.title}>La temporada en números</Text>
+      <Text style={{ fontSize: 13, textAlign: "center", marginTop: 4, marginBottom: 36 }}>{doc.dates}</Text>
+      <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
+        {doc.numbers.map((n) => {
+          const value = fitNames([capital(n.value)], { width, height: 60, largest: 32 });
+          return (
+            <View key={n.label} wrap={false} style={s.cell}>
+              <Text style={{ fontSize: 12, fontWeight: 600 }}>{capital(n.label)}</Text>
+              <Text style={{ fontSize: value.size, fontWeight: 800 }}>{value.text}</Text>
+              {n.hint ? <Text style={{ fontSize: 12 }}>{n.hint}</Text> : null}
+            </View>
+          );
+        })}
+      </View>
+      <Footer doc={doc} />
+    </Page>
+  );
+}
+
+const COLUMNS = [
+  { key: "days", label: "Días", width: 44 },
+  { key: "workouts", label: "Entrena-\nmientos", width: 62 },
+  { key: "hours", label: "Horas", width: 48 },
+  { key: "weeks", label: "Semanas\ncumplidas", width: 68 },
+  { key: "streak", label: "Mejor\nracha", width: 48 },
+] as const;
+
+function PeoplePage({ doc }: { doc: ResultsDocument }) {
+  const room = PAGE_WIDTH - COLUMNS.reduce((n, c) => n + c.width, 0) - 12;
+  return (
+    <Page size="A4" style={s.page}>
+      <Text style={{ ...s.title, marginBottom: 20 }}>Los números de cada uno</Text>
+      {/* Si la lista sigue en otra hoja, los títulos de las columnas también. */}
+      <View fixed style={s.head}>
+        <Text style={{ flex: 1 }}>Nombre</Text>
+        {COLUMNS.map((c) => (
+          <Text key={c.key} style={{ width: c.width, textAlign: "right" }}>
+            {c.label}
+          </Text>
+        ))}
+      </View>
+      {doc.people.map((p, i) => (
+        <View key={i} style={s.row} wrap={false}>
+          <Text style={{ flex: 1, paddingRight: 12 }}>{clipWords(p.name, 13, room)}</Text>
+          {COLUMNS.map((c) => (
+            <Text key={c.key} style={{ width: c.width, textAlign: "right" }}>
+              {p[c.key]}
+            </Text>
+          ))}
+        </View>
+      ))}
       <Footer doc={doc} />
     </Page>
   );
@@ -100,6 +185,8 @@ export function ResultsPdf({ doc }: { doc: ResultsDocument }) {
         ))}
         <Footer doc={doc} />
       </Page>
+      {doc.people.length ? <PeoplePage doc={doc} /> : null}
+      {doc.numbers.length ? <NumbersPage doc={doc} /> : null}
     </Document>
   );
 }
@@ -108,10 +195,14 @@ export function ResultsPdf({ doc }: { doc: ResultsDocument }) {
 const toPrint = (doc: ResultsDocument): ResultsDocument => ({
   group: printable(doc.group, "Grupo"),
   season: printable(doc.season, "Temporada"),
-  awards: doc.awards.map((a) => ({ ...a, winners: a.winners.map((w) => printable(w)) })),
+  awards: doc.awards.map((a) => ({ ...a, winners: a.winners.map((w) => printable(w)), runnersUp: a.runnersUp.map((r) => ({ ...r, names: r.names.map((n) => printable(n)) })) })),
   podium: doc.podium.map((r) => ({ ...r, name: printable(r.name) })),
   table: doc.table.map((r) => ({ ...r, name: printable(r.name) })),
   out: doc.out.map((r) => ({ ...r, name: printable(r.name) })),
+  dates: doc.dates,
+  // El nombre de una actividad lo puede haber escrito alguien.
+  numbers: doc.numbers.map((n) => ({ ...n, value: printable(n.value, "Otra") })),
+  people: doc.people.map((p) => ({ ...p, name: printable(p.name) })),
 });
 
 export function renderResultsPdf(doc: ResultsDocument): Promise<Buffer> {

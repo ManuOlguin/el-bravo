@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RoutineForEditor } from "@/src/schemas/routine";
-import { changesSummary, changeText, mergeWorkoutIntoRoutine, offersRoutineChanges, type DoneExercise } from "./routine-changes";
+import { changesSummary, changeText, mergeWorkoutIntoRoutine, offersRoutineChanges, routineFromWorkout, type DoneExercise } from "./routine-changes";
 import { newDraft, workoutReducer } from "./state";
 
 type PlanSet = RoutineForEditor["exercises"][number]["sets"][number];
@@ -113,5 +113,28 @@ describe("offersRoutineChanges", () => {
     let d = workoutReducer(workoutReducer(empty(), { type: "appendRoutine", routine }), { type: "appendRoutine", routine: legs });
     for (const e of d.exercises) d = workoutReducer(d, { type: "removeExercise", key: e.key });
     expect(offersRoutineChanges(workoutReducer(d, { type: "appendRoutine", routine: legs }))).toBe(true);
+  });
+});
+
+describe("routineFromWorkout", () => {
+  it("los mismos ejercicios y series, en orden, con sus tipos; sin las notas del día ni enlaces", () => {
+    const drops = [{ reps: 8, durationSeconds: null, weightKg: 30 }];
+    const r = routineFromWorkout("Pecho", [
+      doneBench([doneSet({ kind: "warmup", weightKg: 20 }), doneSet({ routineSetId: "x" }), doneSet({ kind: "drop", drops })]),
+      { exerciseId: "plank", notes: null, sets: [doneSet({ reps: null, durationSeconds: 45, weightKg: null, restSeconds: null })] },
+    ]);
+    const set = { targetReps: 10, targetDurationSeconds: null, targetWeightKg: 40, targetDrops: undefined, restSeconds: null };
+    expect(r).toEqual({
+      name: "Pecho",
+      exercises: [
+        { exerciseId: "bench", notes: null, restSeconds: 90, sets: [{ ...set, kind: "warmup", targetWeightKg: 20 }, { ...set, kind: "normal" }, { ...set, kind: "drop", targetDrops: drops }] },
+        { exerciseId: "plank", notes: null, restSeconds: null, sets: [{ ...set, kind: "normal", targetReps: null, targetDurationSeconds: 45, targetWeightKg: null }] },
+      ],
+    });
+  });
+
+  it("si las series descansaron distinto, cada una conserva el suyo", () => {
+    const [e] = routineFromWorkout("Pecho", [doneBench([doneSet({ restSeconds: 60 }), doneSet({ restSeconds: 120 })])]).exercises;
+    expect([e.restSeconds, e.sets.map((s) => s.restSeconds)]).toEqual([null, [60, 120]]);
   });
 });

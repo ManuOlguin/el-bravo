@@ -1,9 +1,58 @@
-/* Insignias: un escudo (el festón redondo es solo de los puestos). El verde lo pone la portada (`cover-*`); la constancia es naranja. */
-.badge-shield { position: relative; display: grid; place-items: center; flex-shrink: 0; --badge-edge: var(--cover-from); --badge-face: var(--cover-mid); color: var(--color-fg); background: none; }
-.badge-shield[data-streak] { --badge-edge: color-mix(in srgb, var(--color-orange-strong) 70%, var(--color-scrim)); --badge-face: var(--color-orange); color: var(--color-on-orange); }
-.badge-shield[data-missing] { --badge-edge: var(--color-fg-muted); --badge-face: var(--color-well); color: var(--color-fg-muted); }
-.badge-shield-edge { fill: var(--badge-edge); stroke: var(--badge-edge); stroke-width: 8; stroke-linejoin: round; }
-.badge-shield-face { fill: var(--badge-face); stroke: var(--badge-face); stroke-width: 4; stroke-linejoin: round; }
-.badge-pips { display: flex; gap: 3px; }
-.badge-pips > i { width: 9px; height: 7px; border-radius: 4px; box-shadow: inset 0 0 0 1.5px var(--color-fg-muted); }
-.badge-pips > i[data-done] { background: var(--color-fg); box-shadow: none; }
+/* Insignias. El color es el rango: `from` el que se ganó y `to` el que sigue. Los nombres de rango usan `from`. */
+.badge-rank { --rank-from: var(--color-outline); --rank-edge: var(--color-surface-3); --rank-ink: var(--color-fg-muted); --rank-to: var(--color-bronze); }
+.badge-rank[data-rank="1"] { --rank-from: var(--color-bronze); --rank-edge: var(--color-bronze-edge); --rank-ink: var(--color-on-medal); --rank-to: var(--color-silver); }
+.badge-rank[data-rank="2"] { --rank-from: var(--color-silver); --rank-edge: var(--color-silver-edge); --rank-ink: var(--color-on-medal); --rank-to: var(--color-gold); }
+.badge-rank[data-rank="3"] { --rank-from: var(--color-gold); --rank-edge: var(--color-gold-edge); --rank-ink: var(--color-on-medal); --rank-to: var(--color-platinum); }
+.badge-rank[data-rank="4"] { --rank-from: var(--color-platinum); --rank-edge: var(--color-platinum-edge); --rank-ink: var(--color-on-platinum); --rank-to: var(--color-platinum); }
+
+/* El aro. `--p` es lo recorrido: el degradé está pensado para la vuelta entera, así el color nuevo aparece a medida que se llena. */
+.badge-ring { --track: color-mix(in srgb, var(--color-scrim) 25%, var(--color-well)); --now: color-mix(in srgb, var(--rank-to) calc(var(--p) * 100%), var(--rank-from)); position: relative; display: grid; place-items: center; flex-shrink: 0; color: var(--rank-ink); background: radial-gradient(closest-side, transparent 78.5%, var(--track) 79.5% 96.5%, transparent 97.5%); }
+.badge-ring-arc { position: absolute; inset: 0; background: conic-gradient(var(--rank-from), var(--now) calc(var(--p) * 1turn), transparent 0); -webkit-mask: radial-gradient(closest-side, transparent 78.5%, var(--color-scrim) 79.5% 96.5%, transparent 97.5%); mask: radial-gradient(closest-side, transparent 78.5%, var(--color-scrim) 79.5% 96.5%, transparent 97.5%); }
+.badge-ring-start { fill: var(--rank-from); }
+.badge-ring-end { fill: var(--now); }
+.badge-ring-disc { fill: var(--rank-from); stroke: var(--rank-edge); stroke-width: 4; }
+.badge-ring[data-rank="0"] .badge-ring-disc { fill: var(--color-well); }
+
+.badge-bar { display: block; height: 10px; border-radius: 5px; background: linear-gradient(90deg, var(--rank-from), var(--rank-to)); overflow: hidden; position: relative; }
+.badge-bar::after { content: ""; position: absolute; inset: 0 0 0 calc(var(--p) * 100%); background: var(--color-well); }
+
+.badge-rank-name { font-size: var(--text-ui-xs); font-weight: 700; color: var(--rank-from); }
+.badge-rank-name[data-rank="0"] { color: var(--color-fg-muted); }
+.badge-rank-pill { display: inline-flex; align-items: center; min-height: 24px; padding: 0 9px; border-radius: 8px; font-size: var(--text-ui-xs); font-weight: 800; background: var(--rank-from); color: var(--rank-ink); }
+.badge-rank-pill[data-rank="0"] { background: var(--color-surface-3); color: var(--color-fg); }
+.badge-tally { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+@container (max-width: 16.75rem) { .badge-tally { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.badge-dot { width: 22px; height: 22px; border-radius: 50%; background: var(--rank-from); box-shadow: inset 0 0 0 2px var(--rank-edge); }
+
+/* La grilla: tres por fila, así el nombre más largo ("El Persistente") entra entero. Si no entra, primero baja un punto la letra y después pasa a lista. */
+.badge-box { container-type: inline-size; }
+.badge-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 4px; }
+.badge-tile { display: flex; width: 100%; flex-direction: column; align-items: center; gap: 6px; padding: 4px 0; text-align: center; }
+.badge-name { max-width: 100%; font-size: var(--text-ui-xs); line-height: 1.2; font-weight: 700; text-wrap: balance; }
+.badge-name > span { white-space: nowrap; }
+.badge-tile[data-off] .badge-name { font-weight: 600; color: var(--color-fg-muted); }
+@container (min-width: 30rem) { .badge-grid { grid-template-columns: repeat(auto-fill, minmax(6.25rem, 1fr)); } }
+@container (max-width: 17.5rem) { .badge-name { font-size: 0.75rem; } }
+@container (max-width: 15.75rem) {
+  .badge-grid { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .badge-tile { flex-direction: row; gap: 14px; text-align: left; }
+  .badge-tile > .badge-ring { zoom: 0.75; }
+  .badge-name { font-size: var(--text-ui-xs); text-wrap: wrap; min-width: 0; overflow-wrap: break-word; }
+  .badge-name > span { white-space: normal; }
+}
+
+/* 320 px con la letra al 200 %: el nombre más largo entra sin cortar una palabra. */
+@container (max-width: 9.5rem) {
+  .badge-tile { gap: 10px; }
+  .badge-tile > .badge-ring { zoom: 0.65; }
+  .badge-name { font-size: 0.6875rem; }
+}
+
+/* La escalera de los cuatro rangos en el detalle. */
+.badge-ladder { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.badge-ladder > li { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 2px 8px; border-radius: 14px; text-align: center; font-size: var(--text-ui-xs); line-height: 1.3; }
+.badge-ladder > li[data-now] { background: var(--color-surface-1); }
+@container (max-width: 16.5rem) {
+  .badge-ladder { grid-template-columns: minmax(0, 1fr); }
+  .badge-ladder > li { flex-direction: row; flex-wrap: wrap; gap: 4px 10px; padding: 6px 10px; text-align: left; }
+}

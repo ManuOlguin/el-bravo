@@ -7,7 +7,7 @@ import { weekTarget } from "@/src/server/scoring/compute";
 import { isBlind } from "@/src/features/season/blind";
 import { ClosingModule } from "@/src/features/season/ClosingModule";
 import { countdown, ordinal, seasonWeek, type BoardRow } from "@/src/features/season/board";
-import { formatSeasonRange, startsInLabel } from "@/src/features/season/format";
+import { daysBetween, formatSeasonRange } from "@/src/features/season/format";
 import { PersonSheet } from "@/src/features/season/PersonSheet";
 import { RulesSheet } from "@/src/features/season/RulesSheet";
 import { SeasonBoardView } from "@/src/features/season/SeasonBoardView";
@@ -113,21 +113,19 @@ function Unpublished({ group, viewer, current }: Props & { current: SeasonSummar
   return <ClosingModule groupId={group.id} seasonId={current.id} seasonName={current.name} isAdmin={viewer.role === "admin"} publisherName={publisherName} opened={current.resultsOpenedAt !== null} />;
 }
 
-/** `small`: debajo de la actual. El botón principal de la pantalla es de la de arriba. */
+/** `small`: debajo de la actual. El número gigante y el botón principal son de la de arriba. */
 function Upcoming({ today, upcoming, categoryNames, small }: Props & { upcoming: SeasonSummary; small?: boolean }) {
   const [rules, setRules] = useState(false);
-  const size = small ? "sm" : undefined;
   return (
     <div>
       <SeasonModule
         state="upcoming"
         season={upcoming.name}
-        joined
-        dates={`${formatLocalDate(upcoming.startDate)} al ${formatLocalDate(upcoming.endDate)}`}
-        startsIn={startsInLabel(today, upcoming.startDate)}
-        startDate={formatLocalDate(upcoming.startDate)}
+        days={daysBetween(today, upcoming.startDate)}
+        detail={`${formatLocalDate(upcoming.startDate)} al ${formatLocalDate(upcoming.endDate)}`}
+        small={small}
         action={
-          <Button variant="plain" size={size} fullWidth aria-label={small ? `¿Cómo se suman? ${upcoming.name}` : undefined} onClick={() => setRules(true)}>
+          <Button variant="plain" size="sm" fullWidth aria-label={small ? `¿Cómo se suman? ${upcoming.name}` : undefined} onClick={() => setRules(true)}>
             ¿Cómo se suman?
           </Button>
         }

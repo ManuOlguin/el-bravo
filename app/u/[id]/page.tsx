@@ -6,7 +6,7 @@ import { PersonProfile } from "@/src/features/profile/PersonProfile";
 import { prisma } from "@/src/lib/db";
 import { personName } from "@/src/lib/person";
 import { requirePageUser } from "@/src/server/auth/dal";
-import { getUserBadges } from "@/src/server/badges";
+import { getEarnedBadges } from "@/src/server/badges";
 import { listPublicRoutines } from "@/src/server/routines/service";
 import { getPublicProfile } from "@/src/server/social/profile";
 import { getProfileStats } from "@/src/server/stats";
@@ -24,7 +24,7 @@ export default async function PublicProfilePage({ params }: { params: Promise<{ 
   const profile = await getPublicProfile(viewer.id, id);
   if (!profile) notFound();
   const [badges, stats, routines, mutual, seasons, awards, groupSizes, sports] = await Promise.all([
-    getUserBadges(id, { withDates: true }),
+    getEarnedBadges(id),
     getProfileStats(id),
     listPublicRoutines(id),
     getMutualFollowers(viewer.id, id),

@@ -23,6 +23,7 @@ import { endMsFor, freshStart, isResumable, liveStatus, durationFor, minutesUnti
 import { isPaused, pausesOf } from "./pause";
 import { dropRest, primeRestAudio, restTimerKey } from "./rest-alerts";
 import { freezeRest, restFor, restLeft, thawRest } from "./rest-timer";
+import { useSort } from "./sort";
 import { completeSet, type CompletionResult } from "./set-completion";
 import { WorkoutDraftError, defaultStart, draftFromRoutine, draftSummary, newDraft, workoutReducer, type ExerciseDraft, type WorkoutAction, type WorkoutDraft } from "./state";
 import { SubmitWorkoutScreen } from "./SubmitWorkoutScreen";
@@ -82,6 +83,7 @@ function useScrollLock() {
   }, []);
 }
 
+const doneOf = (e: ExerciseDraft) => `${e.sets.filter((s) => s.completed).length} de ${e.sets.length}`;
 const allDone = (e: ExerciseDraft) => e.sets.length > 0 && e.sets.every((s) => s.completed);
 /** Cuántos ejercicios anteriores al que toca quedan a la vista al entrar. */
 const SHOWN_BEFORE = 2;
@@ -119,6 +121,7 @@ export function LiveWorkoutScreen({
   const owner = useDraftOwner();
   const key = draftKey("live", liveId);
   const [draft, dispatch] = useReducer(workoutReducer, undefined, () => freshDraft(routine, tz));
+  const { sortOf, dialog: sortDialog } = useSort(draft.exercises, dispatch, doneOf);
   /** Ya se leyó lo guardado en el teléfono. Hasta entonces no se escribe nada, para no pisarlo. */
   const [ready, setReady] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -358,12 +361,10 @@ export function LiveWorkoutScreen({
         <div className="mx-auto max-w-screen-sm px-3 pb-6">
           <section ref={list} aria-label="Ejercicios" className={cn("grid grid-cols-1 gap-2.5", paused && "opacity-45")}>
             {ready &&
-              draft.exercises.map((ex, i) => (
+              draft.exercises.map((ex) => (
                 <LiveExercise
                   key={ex.key}
                   exercise={ex}
-                  index={i}
-                  count={draft.exercises.length}
                   routineName={title}
                   today={draft.localDate}
                   previous={previous[ex.exercise.id]}
@@ -375,6 +376,7 @@ export function LiveWorkoutScreen({
                   onSetDone={onSetDone}
                   onReplace={(k) => setPicker({ replace: k })}
                   undoable={undoable}
+                  sort={sortOf(ex.key)}
                 />
               ))}
           </section>
@@ -400,6 +402,8 @@ export function LiveWorkoutScreen({
           </>
         )}
       </footer>
+
+      {sortDialog}
 
       <ExercisePicker
         open={picker !== null}

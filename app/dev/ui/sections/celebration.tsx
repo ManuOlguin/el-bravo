@@ -14,9 +14,9 @@ const SCORING: ScoringEffect[] = [
 ];
 
 const BADGES: BadgeChange[] = [
-  { code: "GYM_RAT", name: "Gym Rat", iconKey: "dumbbell", levelBefore: 1, levelAfter: 2, progressBefore: 49, progressAfter: 50, nextThreshold: 150, maxLevel: 4, unit: { one: "entrenamiento", many: "entrenamientos" } },
-  { code: "CORRE_FORREST", name: "Corre Forrest", iconKey: "run", levelBefore: 0, levelAfter: 0, progressBefore: 3, progressAfter: 4, nextThreshold: 5, maxLevel: 4, unit: { one: "entrenamiento", many: "entrenamientos" } },
-  { code: "MARATONISTA", name: "Maratonista", iconKey: "clock", levelBefore: 0, levelAfter: 0, progressBefore: 445, progressAfter: 505, nextThreshold: 600, maxLevel: 4, unit: { one: "min", many: "min" } },
+  { code: "GYM_RAT", name: "Gym Rat", iconKey: "dumbbell", levelBefore: 1, levelAfter: 2, progressBefore: 49, progressAfter: 50, nextThreshold: 150, floor: 50, maxLevel: 4, unit: { one: "entrenamiento", many: "entrenamientos" } },
+  { code: "CORRE_FORREST", name: "Corre Forrest", iconKey: "run", levelBefore: 0, levelAfter: 0, progressBefore: 3, progressAfter: 4, nextThreshold: 5, floor: 0, maxLevel: 4, unit: { one: "entrenamiento", many: "entrenamientos" } },
+  { code: "MARATONISTA", name: "Maratonista", iconKey: "clock", levelBefore: 0, levelAfter: 0, progressBefore: 445, progressAfter: 505, nextThreshold: 600, floor: 0, maxLevel: 4, unit: { one: "min", many: "min" } },
 ];
 
 const row = (userId: string, name: string, rank: number, points: number, weekDays: number): MiniStanding => ({

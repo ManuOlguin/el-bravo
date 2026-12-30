@@ -67,6 +67,7 @@ export const ROUTES: Record<string, Route> = {
   "/stats": { section: "stats", bar: true },
 
   "/profile": { section: "profile", bar: true },
+  "/profile/badges": { section: "profile", bar: true },
   // Ajustes se abre con el engranaje desde las cuatro pestañas: como Notificaciones, queda la de donde venís.
   "/settings": { section: "profile", bar: true, inherit: true },
   "/settings/notifications": { section: "profile", bar: true, inherit: true },
@@ -95,6 +96,7 @@ export const ROUTES: Record<string, Route> = {
 
   "/u": { section: "home", bar: true, inherit: true },
   "/u/[id]": { section: "home", bar: true, inherit: true },
+  "/u/[id]/badges": { section: "home", bar: true, inherit: true },
   "/u/[id]/followers": { section: "home", bar: true, inherit: true },
   "/u/[id]/following": { section: "home", bar: true, inherit: true },
 };

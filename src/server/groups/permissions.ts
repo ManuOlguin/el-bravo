@@ -23,6 +23,12 @@ export function canSetRole(g: GroupRules, actor: GroupPerson, target: GroupPerso
   return true;
 }
 
+/** Dejar de ser admin uno mismo: el dueño no puede (antes pasa el grupo), y siempre queda alguno. */
+export function canStepDown(g: GroupRules & { members: { userId: string; role: "admin" | "member" }[] }, userId: string): boolean {
+  const me = g.members.find((m) => m.userId === userId);
+  return !!me && canSetRole(g, me, me, "member") && g.members.some((m) => m.role === "admin" && m.userId !== userId);
+}
+
 /** Con la temporada cerrada: publicada, o si es a un admin, solo el dueño. */
 export function canDisqualifyClosed(g: GroupRules, actor: GroupPerson, target: GroupPerson, season: { published: boolean }): boolean {
   if (actor.role !== "admin") return false;

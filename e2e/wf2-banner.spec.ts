@@ -117,6 +117,8 @@ test.describe("aviso de entrenamiento en curso", () => {
     await expect(start).not.toHaveAttribute("aria-disabled", "true");
     await startAndLeave(page, "/profile");
     await expect(start).toHaveAttribute("aria-disabled", "true");
+    // Al centro de la pantalla: al borde de abajo queda tapado por el aviso fijo y el toque forzado le pega al aviso.
+    await start.evaluate((el) => el.scrollIntoView({ block: "center" }));
     await start.click({ force: true });
     await expect(page.getByText("Estás entrenando Tirón de Walter. Terminalo para empezar otra.")).toBeVisible();
     await expect(page).toHaveURL(/\/profile$/);

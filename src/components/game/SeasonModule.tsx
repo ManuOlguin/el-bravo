@@ -1,9 +1,10 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { Card, cn, Icon, LinkButton, Medal, type Who } from "@/src/components/ui";
+import { Card, cn, LinkButton, Medal, type Who } from "@/src/components/ui";
 import { Duel, type DuelRival } from "./Duel";
+import { Figure } from "./Figure";
 import { HiddenMedal } from "./Hidden";
-import { outsideCopy, seasonCopy, upcomingText, type Outside, type SeasonPending, type SeasonUpcoming } from "./season-copy";
+import { countdownCopy, outsideCopy, seasonCopy, type Outside, type SeasonPending, type SeasonUpcoming } from "./season-copy";
 import { WeekRing } from "./WeekRing";
 import "./game.css";
 
@@ -38,7 +39,7 @@ export type SeasonLive = {
   outside?: Outside | null;
 };
 
-/** En `upcoming`, `action` es "Sumarme" o "Salir de la temporada", y lo que vaya abajo ("¿Cómo se suman?"). */
+/** En `upcoming`, `action` es lo que vaya abajo ("¿Cómo se suman?"). */
 export type SeasonModuleProps = SeasonLive | (SeasonUpcoming & { action?: ReactNode }) | SeasonPending;
 
 const OwnRank = ({ rank, size }: { rank: number | null; size: number }) => (rank === null ? <HiddenMedal size={size} label="Tu puesto está tapado" /> : <Medal rank={rank} size={size} />);
@@ -83,18 +84,48 @@ function NotPlaying({ group, season, timeLeft, href, outside, compact }: SeasonL
   );
 }
 
-function Upcoming({ season, dates, startsIn, startDate, joined, href, action }: SeasonUpcoming & { action?: ReactNode }) {
+/** Más largo que esto no entra al lado del muñeco sin pasar de dos renglones. */
+const LONG_NAME = 20;
+
+/** La cuenta regresiva: un número y nada que compita con él. */
+function Upcoming({ season, days, detail, href, small, action }: SeasonUpcoming & { action?: ReactNode }) {
+  const { big, text } = countdownCopy(season, days);
+  // El link es la frase entera: "12 días para Verano 27".
+  const phrase = (number: string, name: string) => {
+    const words = (
+      <>
+        <span className={cn("font-number", number)}>{big}</span> <span className={cn("block min-w-0 font-title break-words", name)}>{text}</span>
+      </>
+    );
+    return href ? (
+      <Link href={href} className="game-open">
+        {words}
+      </Link>
+    ) : (
+      words
+    );
+  };
+  if (small)
+    return (
+      <Card as="section" label={season} tone="blue" className="game-season-low relative isolate">
+        <p className="game-countdown-row">{phrase("text-ui-lg", "text-ui-md")}</p>
+        <p className="text-ui-sm break-words text-on-tone">{detail}</p>
+        {action ? <div className="game-above mt-2 -mb-2">{action}</div> : null}
+      </Card>
+    );
   return (
-    <Card as="section" label={season} tone="blue" className="game-season-low relative isolate">
-      <Title href={href}>{season}</Title>
-      <p className="text-ui-sm text-on-tone">{dates}</p>
-      <p className="mt-[10px] font-title text-ui-lg">{startsIn}</p>
-      <p className="mt-[4px] flex items-center gap-[6px] text-ui-sm font-semibold">
-        {joined ? <Icon name="check" size={16} className="shrink-0" /> : null}
-        {upcomingText({ joined, startDate })}
-      </p>
-      {action ? <div className="game-above mt-[14px]">{action}</div> : null}
-    </Card>
+    <section aria-label={season}>
+      <Card tone="blue" className="game-countdown relative isolate">
+        <div className="game-countdown-body" data-long={season.length > LONG_NAME || undefined} data-digits={days > 0 ? big.length : "word"}>
+          <p>{phrase("game-countdown-number", "game-countdown-text mt-2")}</p>
+          <p className="game-countdown-detail mt-0.5 break-words text-on-tone">{detail}</p>
+          <span className="game-countdown-figure">
+            <Figure pose="lift" size={132} />
+          </span>
+        </div>
+      </Card>
+      {action ? <div className="mt-1">{action}</div> : null}
+    </section>
   );
 }
 

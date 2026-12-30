@@ -36,7 +36,7 @@ export const TYPE_LABELS: Record<ConfigurableType, { label: string; description:
   weekly_goal_met: { label: "Objetivo semanal", description: "Alguien de tu grupo cumplió su semana" },
   streak_milestone: { label: "Rachas", description: "Alguien llegó a 3, 5 o 10 semanas seguidas" },
   rank_overtaken: { label: "Te pasaron en el ranking", description: "Alguien te superó en una temporada" },
-  badge_level_up: { label: "Insignias", description: "Vos o alguien que seguís subió de nivel" },
+  badge_level_up: { label: "Insignias", description: "Vos o alguien que seguís subió de rango" },
   season_started: { label: "Temporada nueva", description: "Arrancó una temporada en tu grupo" },
   season_results_published: { label: "Resultados", description: "Se publicaron los resultados de una temporada" },
   new_follower: { label: "Seguidores", description: "Alguien empezó a seguirte" },

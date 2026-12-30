@@ -1,57 +1,21 @@
 // Sin "server-only": scripts/migrate-v2-data.ts lo importa desde tsx (fuera de Next).
 import { prisma } from "@/src/lib/db";
-// No importar de "stats/index": trae "server-only" y rompe los scripts con tsx.
-import { getGoalHistory } from "@/src/server/stats/goal";
-import { weekCountsDaysFrom } from "@/src/server/stats/week-config";
-import { computeMetric, isMetricKey, type MetricActivity, type MetricParams } from "./metrics";
 import { evaluateBadge, type BadgeDef } from "./evaluate";
+import { ALL_SOURCES, loadMetricContext, type Tx } from "./load";
+import { computeMetric, isMetricKey, METRIC_SOURCE, NEVER_DROPS, type MetricParams, type MetricSource } from "./metrics";
 import type { BadgeChange } from "./types";
-import { BADGE_UNIT } from "./units";
+import { unitOf } from "./units";
 
-type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
+export type CatalogBadge = BadgeDef & { iconKey: string | null };
 
-/** Agrupa los músculos de un ejercicio por `groupKey`, sumando porcentajes (p. ej. cuádriceps + glúteos → legs). */
-function muscleGroupsOf(muscles: { percentage: number; muscle: { groupKey: string } }[]) {
-  const byGroup = new Map<string, number>();
-  for (const m of muscles) byGroup.set(m.muscle.groupKey, (byGroup.get(m.muscle.groupKey) ?? 0) + m.percentage);
-  return [...byGroup.entries()].map(([groupKey, percentage]) => ({ groupKey, percentage }));
-}
-
-export async function loadMetricActivities(tx: Tx, userId: string): Promise<MetricActivity[]> {
-  const rows = await tx.activity.findMany({
-    where: { userId },
-    select: {
-      id: true,
-      startedAt: true,
-      durationMinutes: true,
-      activityCategory: { select: { slug: true } },
-      exercises: {
-        select: {
-          sets: { select: { completed: true } },
-          exercise: { select: { muscles: { select: { percentage: true, muscle: { select: { groupKey: true } } } } } },
-        },
-      },
-    },
-  });
-  return rows.map((a) => ({
-    id: a.id,
-    startedAt: a.startedAt,
-    durationMinutes: a.durationMinutes,
-    categorySlug: a.activityCategory.slug,
-    sets: a.exercises.flatMap((ae) => {
-      const muscleGroups = muscleGroupsOf(ae.exercise.muscles);
-      return ae.sets.map((s) => ({ completed: s.completed, muscleGroups }));
-    }),
-  }));
-}
-
-async function loadBadgeDefs(tx: Tx) {
+/** Las insignias activas de la base. Una métrica que este código no conoce se saltea. */
+export async function loadBadgeDefs(tx: Tx): Promise<CatalogBadge[]> {
   const badges = await tx.badge.findMany({
     where: { isActive: true },
     orderBy: { sortOrder: "asc" },
     include: { levels: { select: { level: true, threshold: true } } },
   });
-  const defs: (BadgeDef & { iconKey: string | null })[] = [];
+  const defs: CatalogBadge[] = [];
   for (const b of badges) {
     if (!isMetricKey(b.metric)) {
       console.warn(`[badges] métrica desconocida "${b.metric}" en ${b.code}; se ignora`);
@@ -70,58 +34,67 @@ async function loadBadgeDefs(tx: Tx) {
   return defs;
 }
 
+export type BadgeWrite = { badgeId: string; level: number; progress: number; achievedAt: Date | null };
+export type BadgePlan = { writes: BadgeWrite[]; changes: BadgeChange[] };
+
 /**
- * Recalcula todas las insignias del usuario desde sus actividades (de por vida), las guarda en `UserBadge`
- * y devuelve solo las que cambiaron de nivel o de progreso. Determinista e idempotente.
+ * Qué cambiaría en las insignias de una persona, sin escribir.
+ * Una insignia que se sumó al catálogo después de que la persona ya tenía las suyas se carga sin informarla: lo que
+ * ya había hecho no es un logro de hoy, y avisar de todas juntas sería una catarata.
  */
-export async function recomputeUserBadges(userId: string): Promise<BadgeChange[]> {
+export async function planUserBadges(tx: Tx, user: { id: string; timezone: string }, defs: CatalogBadge[], sources: readonly MetricSource[] = ALL_SOURCES): Promise<BadgePlan> {
+  const existing = await tx.userBadge.findMany({ where: { userId: user.id } });
+  const prev = new Map(existing.map((ub) => [ub.badgeId, ub]));
+  // Si falta alguna fila se calcula todo: quedan cargadas juntas y después cada parte puede ir sola.
+  const wanted = defs.every((d) => prev.has(d.id)) ? sources : ALL_SOURCES;
+  const ctx = await loadMetricContext(tx, user, wanted);
+
+  const plan: BadgePlan = { writes: [], changes: [] };
+  for (const def of defs) {
+    if (!wanted.includes(METRIC_SOURCE[def.metric])) continue;
+    const before = prev.get(def.id);
+    const progressBefore = before?.progress ?? 0;
+    const value = computeMetric(def.metric, def.params, ctx);
+    const state = evaluateBadge(def, NEVER_DROPS.has(def.metric) ? Math.max(value, progressBefore) : value);
+    const levelBefore = before?.level ?? 0;
+    const levelChanged = state.level !== levelBefore;
+    const progressed = state.progress !== progressBefore;
+    if (before && !levelChanged && !progressed) continue;
+    const achievedAt = levelChanged ? (state.level > 0 ? ctx.now : null) : (before?.achievedAt ?? null);
+    plan.writes.push({ badgeId: def.id, level: state.level, progress: state.progress, achievedAt });
+    if ((!before && existing.length > 0) || (!levelChanged && !progressed)) continue;
+    plan.changes.push({
+      code: def.code,
+      name: def.name,
+      iconKey: def.iconKey,
+      levelBefore,
+      levelAfter: state.level,
+      progressBefore,
+      progressAfter: state.progress,
+      nextThreshold: state.nextThreshold,
+      floor: def.levels.find((l) => l.level === state.level)?.threshold ?? 0,
+      maxLevel: state.maxLevel,
+      unit: unitOf(def.code, def.metric),
+    });
+  }
+  return plan;
+}
+
+/**
+ * Recalcula las insignias del usuario (de por vida), las guarda en `UserBadge` y devuelve solo las que cambiaron de
+ * nivel o de progreso. Determinista e idempotente. No avisa: de eso se ocupan `runActivityEffects` y `awardBadges`.
+ * `sources`: recalcula solo las que salen de ahí.
+ */
+export async function recomputeUserBadges(userId: string, opts: { sources?: readonly MetricSource[] } = {}): Promise<BadgeChange[]> {
   return prisma.$transaction(
     async (tx) => {
       // Lock por usuario: dos recálculos concurrentes se serializan y el diff queda consistente.
       const locked = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM User WHERE id = ${userId} FOR UPDATE`;
       if (locked.length === 0) return [];
-      const user = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { timezone: true } });
-
-      const [activities, defs, existing, goals] = await Promise.all([
-        loadMetricActivities(tx, userId),
-        loadBadgeDefs(tx),
-        tx.userBadge.findMany({ where: { userId } }),
-        getGoalHistory(userId, tx),
-      ]);
-      const prev = new Map(existing.map((ub) => [ub.badgeId, ub]));
-      const now = new Date();
-      const ctx = { activities, timezone: user.timezone, goals, countsDaysFrom: weekCountsDaysFrom(), now };
-
-      const changes: BadgeChange[] = [];
-      for (const def of defs) {
-        const state = evaluateBadge(def, computeMetric(def.metric, def.params, ctx));
-        const before = prev.get(def.id);
-        const levelBefore = before?.level ?? 0;
-        const progressBefore = before?.progress ?? 0;
-        const levelChanged = state.level !== levelBefore;
-        const achievedAt = levelChanged ? (state.level > 0 ? now : null) : (before?.achievedAt ?? null);
-
-        if (!before || levelChanged || state.progress !== progressBefore) {
-          await tx.userBadge.upsert({
-            where: { userId_badgeId: { userId, badgeId: def.id } },
-            update: { level: state.level, progress: state.progress, achievedAt },
-            create: { userId, badgeId: def.id, level: state.level, progress: state.progress, achievedAt },
-          });
-        }
-        if (levelChanged || state.progress !== progressBefore) {
-          changes.push({
-            code: def.code,
-            name: def.name,
-            iconKey: def.iconKey,
-            levelBefore,
-            levelAfter: state.level,
-            progressBefore,
-            progressAfter: state.progress,
-            nextThreshold: state.nextThreshold,
-            maxLevel: state.maxLevel,
-            unit: BADGE_UNIT[def.metric],
-          });
-        }
+      const user = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { id: true, timezone: true } });
+      const { writes, changes } = await planUserBadges(tx, user, await loadBadgeDefs(tx), opts.sources);
+      for (const { badgeId, ...data } of writes) {
+        await tx.userBadge.upsert({ where: { userId_badgeId: { userId, badgeId } }, update: data, create: { userId, badgeId, ...data } });
       }
       return changes;
     },

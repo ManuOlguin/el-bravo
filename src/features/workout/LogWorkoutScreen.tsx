@@ -19,6 +19,7 @@ import { clip, PRIVATE_PLACEHOLDER, PUBLIC_PLACEHOLDER } from "./notes/notes-vie
 import { offersRoutineChanges } from "./routine-changes";
 import { LogExercise } from "./log/LogExercise";
 import { WhenFields } from "./log/WhenFields";
+import { useSort } from "./sort";
 import { WorkoutDraftError, defaultStart, draftFromActivity, isEmptySet, newDraft, toActivityInput, workoutReducer, type WorkoutAction, type WorkoutDraft } from "./state";
 import { SubmitWorkoutScreen } from "./SubmitWorkoutScreen";
 import type { CategoryOption, RoutineOption } from "./types";
@@ -62,6 +63,7 @@ export function LogWorkoutScreen({
       activityCategoryId: initialCategoryId ?? categories.find((c) => c.usesExercises)?.id ?? null,
     };
   });
+  const { sortOf, dialog: sortDialog } = useSort(draft.exercises, dispatch);
   /** Cómo empezó la pantalla: mientras no se toque nada, no hay nada que guardar. */
   const [initialDraft] = useState(draft);
   const today = defaultStart(nowMs, null, tz).localDate;
@@ -254,17 +256,16 @@ export function LogWorkoutScreen({
                 {errors.exercises[0]}
               </p>
             )}
-            {draft.exercises.map((ex, i) => (
+            {draft.exercises.map((ex) => (
               <LogExercise
                 key={ex.key}
                 exercise={ex}
-                index={i}
-                count={draft.exercises.length}
                 errorIndex={sent.indexOf(ex)}
                 errors={errors}
                 previous={previous[ex.exercise.id]}
                 dispatch={dispatch}
                 undoable={undoable}
+                sort={sortOf(ex.key)}
               />
             ))}
             <Button variant="secondary" fullWidth icon="plus" onClick={openLoad}>
@@ -327,6 +328,7 @@ export function LogWorkoutScreen({
         </Button>
       </BottomSlot>
 
+      {sortDialog}
       {kind === "create" && (
         <LoadExercisesSheet open={sheet === "load"} onClose={() => closeSheet("load")} routines={routines} today={today} onPickRoutine={pickRoutine} onPickByHand={() => setSheet("pick")} />
       )}

@@ -1,6 +1,7 @@
 "use client";
 import { Card, Icon, IconButton } from "@/src/components/ui";
 import { addDays, type LocalDate } from "@/src/lib/time";
+import type { DateRange } from "@/src/server/stats";
 import { dayName, monthKey, monthTitle, monthWeeks, shiftMonth, type Month } from "./calendar";
 import { goalDays } from "./headline";
 import { weekTotal, type GoalWeek } from "./weeks";
@@ -33,6 +34,7 @@ export function WorkoutCalendar({
   days,
   weeks,
   today,
+  period,
   month,
   onMonth,
   picked,
@@ -42,12 +44,16 @@ export function WorkoutCalendar({
   days: Record<LocalDate, number>;
   weeks: GoalWeek[];
   today: LocalDate;
+  /** Los meses y los días que se miran. Sin período, hasta hoy. */
+  period?: DateRange | null;
   month: Month;
   onMonth(month: Month): void;
   picked: LocalDate | null;
   onPick(day: LocalDate): void;
 }) {
-  const first = Object.keys(days).reduce((min, d) => (d < min ? d : min), today);
+  const last = period?.to ?? today;
+  const isOut = (date: LocalDate) => monthKey(date) !== month || (!!period && (date < period.from || date > period.to));
+  const first = Object.keys(days).reduce((min, d) => (d < min ? d : min), last);
   const byWeek = new Map(weeks.map((w) => [w.weekKey, w]));
 
   return (
@@ -58,7 +64,7 @@ export function WorkoutCalendar({
         </h3>
         <span className="flex gap-1">
           <IconButton icon="chevron-left" label="Mes anterior" className="bg-surface-2" disabled={month <= monthKey(first)} onClick={() => onMonth(shiftMonth(month, -1))} />
-          <IconButton icon="chevron-right" label="Mes siguiente" className="bg-surface-2" disabled={month >= monthKey(today)} onClick={() => onMonth(shiftMonth(month, 1))} />
+          <IconButton icon="chevron-right" label="Mes siguiente" className="bg-surface-2" disabled={month >= monthKey(last)} onClick={() => onMonth(shiftMonth(month, 1))} />
         </span>
       </div>
       <div aria-hidden="true" className="stats-calendar-row mt-2 text-center text-ui-xs text-fg-muted">
@@ -74,7 +80,7 @@ export function WorkoutCalendar({
               {LETTERS.map((_, i) => {
                 const date = addDays(monday, i);
                 const count = days[date] ?? 0;
-                const look = { className: "stats-calendar-day", "data-out": monthKey(date) !== month || undefined, "data-today": date === today || undefined };
+                const look = { className: "stats-calendar-day", "data-out": isOut(date) || undefined, "data-today": date === today || undefined };
                 const number = <span>{Number(date.slice(8))}</span>;
                 return count ? (
                   <button

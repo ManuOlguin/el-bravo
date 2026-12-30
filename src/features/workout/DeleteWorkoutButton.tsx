@@ -24,7 +24,7 @@ export function DeleteWorkoutButton({ activityId }: { activityId: string }) {
       const lost = r.data.effects.scoring.reduce((n, s) => n + Math.max(0, s.totalBefore - s.totalAfter), 0);
       const downgraded = r.data.effects.badges.filter((b) => b.levelAfter < b.levelBefore).map((b) => b.name);
       toast.success(lost > 0 ? `Borraste el entrenamiento (−${plural(lost, "punto", "puntos")}).` : "Borraste el entrenamiento.", {
-        description: downgraded.length ? `Bajaste de nivel en: ${downgraded.join(", ")}` : undefined,
+        description: downgraded.length ? `Bajaste de rango en: ${downgraded.join(", ")}` : undefined,
       });
       leaveTo("/home");
     });

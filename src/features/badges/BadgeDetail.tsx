@@ -1,50 +1,59 @@
-import { cn, Icon } from "@/src/components/ui";
+import { formatInt } from "@/src/features/stats/format";
 import type { UserBadgeView } from "@/src/server/badges/types";
-import { BadgeMedallion } from "./BadgeCard";
-import { amount, levelStatus } from "./summary";
-import "./badges.css";
+import { BadgeRing, RankBar, RankName, RankPill } from "./BadgeRing";
+import { rankDate, rankFloor, stretch, TOP_RANK } from "./ranks";
+import { amount, missingFor } from "./summary";
 
-/** El nivel, en rayitas llenas y vacías. */
-export function BadgePips({ level, max, className }: { level: number; max: number; className?: string }) {
-  return (
-    <span role="img" aria-label={level ? `Nivel ${level} de ${max}` : "Todavía no"} className={cn("badge-pips", className)}>
-      {Array.from({ length: max }, (_, i) => (
-        <i key={i} data-done={i < level || undefined} />
-      ))}
-    </span>
-  );
-}
-
-/** Una insignia por dentro: qué cuenta, qué pide cada nivel y cuándo se logró. Va dentro de una hoja. */
+/** Una insignia por dentro: qué cuenta, cuánto llevás y cuándo ganaste cada rango. De otra persona, solo lo ganado. */
 export function BadgeDetail({ badge, own, tz }: { badge: UserBadgeView; own: boolean; tz: string }) {
+  const { level, iconKey, nextThreshold: next, unit } = badge;
+  const left = missingFor(badge);
+  const progress = own ? stretch(badge) : 0;
   return (
-    <>
+    <div className="badge-box">
       <div className="flex flex-wrap items-center gap-4">
-        <BadgeMedallion badge={badge} size={88} />
+        <BadgeRing iconKey={iconKey} level={level} progress={progress} size={96} />
         <div className="min-w-[min(9rem,100%)] flex-1">
-          <p className="text-ui-sm">{badge.description}</p>
-          <BadgePips level={badge.level} max={badge.maxLevel} className="mt-2" />
-          {own ? <p className="mt-1.5 text-ui-sm font-semibold">Llevás {amount(badge.progress, badge.unit)}</p> : null}
+          <RankPill level={level} />
+          <p className="mt-2 text-ui-sm">{badge.description}</p>
         </div>
       </div>
-      <ul className="mt-3">
-        {badge.levels?.map((l) => {
-          const status = levelStatus(badge, l, own, tz);
-          return (
-            <li key={l.level} className="flex min-h-11 flex-wrap items-center gap-x-3 text-ui-sm">
-              <b className="min-w-18">Nivel {l.level}</b>
-              <span className="min-w-0 flex-1 text-fg-muted">{amount(l.threshold, badge.unit)}</span>
-              {badge.level >= l.level ? (
-                <span className="flex items-center gap-1 text-ui-xs font-semibold">
-                  {status} <Icon name="check" size={16} />
+      {own ? (
+        <div className="mt-4 rounded-2xl bg-surface-1 p-3.5 text-ui-sm">
+          <p className="mb-2.5 font-bold">Llevás {amount(badge.progress, unit)}</p>
+          <RankBar level={level} progress={progress} />
+          {next === null ? (
+            <p className="mt-2">Llegaste al rango más alto.</p>
+          ) : (
+            <>
+              <p className="mt-1.5 flex justify-between gap-2 text-ui-xs text-fg-muted">
+                <span>
+                  {level > 0 ? <RankName level={level} /> : null} {formatInt(rankFloor(badge))}
                 </span>
-              ) : (
-                <span className="text-ui-xs text-fg-muted">{status}</span>
-              )}
+                <span className="text-right">
+                  {formatInt(next)} <RankName level={level + 1} />
+                </span>
+              </p>
+              <p className="mt-2">
+                {left === 1 ? "Te falta" : "Te faltan"} <b>{amount(left, unit)}</b> para <RankName level={level + 1} className="text-ui-sm!" />.
+              </p>
+            </>
+          )}
+        </div>
+      ) : null}
+      <ol className="badge-ladder mt-3">
+        {badge.levels?.slice(0, TOP_RANK).map((l) => {
+          const won = l.level <= level;
+          return (
+            <li key={l.level} data-now={l.level === level || undefined}>
+              <BadgeRing iconKey={iconKey} level={won ? l.level : 0} size={44} />
+              <RankName level={l.level} />
+              <span>{amount(l.threshold, unit)}</span>
+              {won ? <span className="text-fg-muted">{l.achievedAt ? rankDate(l.achievedAt, tz) : "Ganada"}</span> : null}
             </li>
           );
         })}
-      </ul>
-    </>
+      </ol>
+    </div>
   );
 }

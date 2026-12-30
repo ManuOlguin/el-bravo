@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { outsideCopy, seasonCopy, upcomingText } from "./season-copy";
+import { countdownCopy, outsideCopy, seasonCopy } from "./season-copy";
 
 describe("seasonCopy", () => {
   it("sin publicar: el botón es solo del admin", () => {
@@ -20,9 +20,13 @@ describe("seasonCopy", () => {
   });
 });
 
-it("por empezar: sumado o no", () => {
-  expect(upcomingText({ joined: true, startDate: "11 ene" })).toBe("Arranca el 11 ene. Ya estás adentro.");
-  expect(upcomingText({ joined: false, startDate: "11 ene" })).toBe("Sumate ahora y arrancás desde el primer día.");
+it("la cuenta regresiva: plural, singular y el día que empieza", () => {
+  expect(countdownCopy("Verano 27", 120)).toEqual({ big: "120", text: "días para Verano 27" });
+  expect(countdownCopy("Verano 27", 12)).toEqual({ big: "12", text: "días para Verano 27" });
+  expect(countdownCopy("Verano 27", 1)).toEqual({ big: "1", text: "día para Verano 27" });
+  expect(countdownCopy("Verano 27", 0)).toEqual({ big: "Hoy", text: "empieza Verano 27" });
+  // El reloj del servidor puede ir un paso atrás del estado: nunca un número negativo.
+  expect(countdownCopy("Verano 27", -1)).toEqual({ big: "Hoy", text: "empieza Verano 27" });
 });
 
 it("en juego, sin competir: el texto dice por qué", () => {

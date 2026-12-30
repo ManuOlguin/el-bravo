@@ -2,6 +2,7 @@ import "server-only";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/src/lib/db";
 import { AuthError } from "@/src/server/auth/errors";
+import { awardBadges } from "@/src/server/badges/award";
 import { notify } from "@/src/server/notifications";
 import { ACTIVE_MEMBERSHIP, SocialError } from "./follows";
 import { emojiFromKey, emojiKey, MAX_DISTINCT_REACTIONS, REACTION_CAP_MESSAGE, type ReactionEmoji, type ReactionSummary } from "./reaction-types";
@@ -103,5 +104,7 @@ export async function toggleReaction(viewerId: string, activityId: string, emoji
       console.error("[notify reaction_received]", e);
     }
   }
+  // Suma (o resta) en las insignias de los dos: quien reacciona y quien entrenó.
+  if (activity.userId !== viewerId) await Promise.all([awardBadges(viewerId, "reactions"), awardBadges(activity.userId, "reactions")]);
   return (await getReactionSummaries([activityId], viewerId)).get(activityId) ?? [];
 }

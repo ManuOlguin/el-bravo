@@ -321,6 +321,45 @@ describe("group actions", () => {
       expect((await member(groupId, caro.id)).role).toBe("member");
     });
 
+    it("un admin deja de serlo solo: sigue en el grupo como miembro, sin notificar a nadie", async () => {
+      const ana = await user("Ana");
+      const beto = await user("Beto");
+      const groupId = await groupWith(ana, beto);
+      unwrap(await setMemberRoleAction(groupId, beto.id, "admin"));
+      await as(beto);
+      expect(await setMemberRoleAction(groupId, beto.id, "member")).toMatchObject({ ok: true, message: "Ya no sos admin" });
+      expect(await member(groupId, beto.id)).toMatchObject({ role: "member", status: "accepted", leftAt: null });
+      expect((await getGroupForMember(groupId, beto.id)).myRole).toBe("member");
+      expect(notify).not.toHaveBeenCalled(); // igual que cuando se lo saca el dueño
+      // Ya no puede deshacerlo solo.
+      expect((await setMemberRoleAction(groupId, beto.id, "admin")).ok).toBe(false);
+      expect((await member(groupId, beto.id)).role).toBe("member");
+    });
+
+    it("no deja de ser admin quien no lo es, el dueño, un admin de otro grupo ni el único que queda", async () => {
+      const [ana, beto, caro] = [await user("Ana"), await user("Beto"), await user("Caro")];
+      const groupId = await groupWith(ana, beto);
+      const otherId = await groupWith(caro, beto);
+      unwrap(await setMemberRoleAction(otherId, beto.id, "admin"));
+      const DENIED = { ok: false, error: "No tenés permiso para hacer esto." };
+
+      expect(await setMemberRoleAction(otherId, caro.id, "member")).toMatchObject(DENIED); // dueño
+      expect((await member(otherId, caro.id)).role).toBe("admin");
+      await as(beto); // admin en el otro grupo, miembro en este
+      expect(await setMemberRoleAction(groupId, beto.id, "member")).toMatchObject(DENIED);
+      expect((await member(otherId, beto.id)).role).toBe("admin");
+      await as(caro); // ni siquiera está en este grupo
+      expect((await setMemberRoleAction(groupId, caro.id, "member")).ok).toBe(false);
+      expect((await setMemberRoleAction(groupId, ana.id, "member")).ok).toBe(false);
+      expect((await member(groupId, ana.id)).role).toBe("admin");
+
+      // Un grupo viejo sin dueño cargado: siempre queda al menos un admin.
+      await prisma.group.update({ where: { id: groupId }, data: { ownerId: null } });
+      await as(ana);
+      expect(await setMemberRoleAction(groupId, ana.id, "member")).toMatchObject({ ok: false, error: "Tiene que quedar al menos un admin." });
+      expect((await member(groupId, ana.id)).role).toBe("admin");
+    });
+
     it("pasar el grupo: solo el dueño, a un miembro vigente; queda como admin y se notifica una vez", async () => {
       const ana = await user("Ana");
       const beto = await user("Beto");

@@ -88,6 +88,24 @@ describe("getUserStats", () => {
     ]);
   });
 
+  it("entre dos fechas: los músculos son solo de esos días, con los dos adentro", async () => {
+    const { user, gym, bench } = await setup();
+    for (const date of ["2026-10-06", "2026-10-07", "2026-10-09", "2026-10-10"])
+      await prisma.activity.create({
+        data: {
+          userId: user.id,
+          activityCategoryId: gym.id,
+          startedAt: zonedToUtc(date, "23:30", DEFAULT_TZ),
+          durationMinutes: 50,
+          exercises: { create: [{ exerciseId: bench.id, position: 0, sets: { create: [{ position: 0, reps: 10, weightKg: 60 }] } }] },
+        },
+      });
+    const s = await getUserStats(user.id, { now: NOW, range: { from: "2026-10-07", to: "2026-10-09" } });
+    expect(s.muscleMinutes.groups).toEqual([{ groupKey: "chest", minutes: 70 }, { groupKey: "arms", minutes: 30 }]);
+    expect(s.weekly).toEqual([{ weekKey: "2026-10-05", workouts: 2, minutes: 100 }]);
+    expect(s.goalProgress).toMatchObject([{ weekKey: "2026-10-05", done: 2, extra: 2 }]);
+  });
+
   it("no trunca: 200 actividades con series, en menos de 500 ms", async () => {
     const { user, gym, bench } = await setup();
     const start = "2026-11-04";

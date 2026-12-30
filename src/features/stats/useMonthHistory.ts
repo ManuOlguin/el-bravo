@@ -12,18 +12,18 @@ export const SHOW_WEEK = "elbravo:show-week";
 export const showWeek = (weekKey: WeekKey) => window.dispatchEvent(new CustomEvent<WeekKey>(SHOW_WEEK, { detail: weekKey }));
 
 /** Lo elegido va en la dirección: al abrir un entrenamiento y volver, o al recargar, sigue ahí. No suma pasos atrás. */
-function note(day: LocalDate | null, month: Month, today: LocalDate) {
+function note(day: LocalDate | null, month: Month, last: LocalDate) {
   const url = new URL(window.location.href);
   const set = (key: string, value: string | null) => (value ? url.searchParams.set(key, value) : url.searchParams.delete(key));
   set("dia", day);
-  set("mes", month === monthKey(day ?? today) ? null : month);
+  set("mes", month === monthKey(day ?? last) ? null : month);
   if (url.href !== window.location.href) window.history.replaceState(null, "", url);
 }
 
-/** Qué mes muestra el calendario, qué día está elegido, y los entrenamientos de ese día o de ese mes. */
-export function useMonthHistory(initial: { month: Month; items: HistoryItem[] }, days: Record<LocalDate, number>, today: LocalDate) {
+/** Qué mes muestra el calendario, qué día está elegido, y los entrenamientos de ese día o de ese mes. `last`: el último día que se mira, hoy o el final del período. */
+export function useMonthHistory(initial: { month: Month; items: HistoryItem[] }, days: Record<LocalDate, number>, last: LocalDate) {
   const params = useSearchParams();
-  const [{ day, month }, setView] = useState(() => pickedFrom({ dia: params.get("dia"), mes: params.get("mes") }, days, today));
+  const [{ day, month }, setView] = useState(() => pickedFrom({ dia: params.get("dia"), mes: params.get("mes") }, days, last));
   const [loaded, setLoaded] = useState<Record<Month, HistoryItem[]>>({ [initial.month]: initial.items });
   const [failed, setFailed] = useState<Month | null>(null);
 
@@ -49,7 +49,7 @@ export function useMonthHistory(initial: { month: Month; items: HistoryItem[] },
   const show = (next: { day: LocalDate | null; month: Month }) => {
     setView(next);
     setFailed(null);
-    note(next.day, next.month, today);
+    note(next.day, next.month, last);
   };
   return {
     day,

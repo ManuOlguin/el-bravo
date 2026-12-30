@@ -10,7 +10,7 @@ import { WorkoutNumbers } from "@/src/features/workout/detail/WorkoutNumbers";
 import { WorkoutPhotos } from "@/src/features/workout/detail/WorkoutPhotos";
 import { WeekPoints, WorkoutPoints, WorkoutTotals } from "@/src/features/workout/detail/WorkoutPoints";
 import { audienceText } from "@/src/features/workout/audience-text";
-import { formatVolume, whenText } from "@/src/features/workout/format";
+import { formatVolume, shortDate, whenText } from "@/src/features/workout/format";
 import { WorkoutNoteRows } from "@/src/features/workout/notes/WorkoutNoteRows";
 import { getAudience } from "@/src/features/workout/server/audience";
 import { getWorkoutPoints, getWorkoutTotals } from "@/src/features/workout/server/points";
@@ -19,7 +19,7 @@ import { getWorkoutFor } from "@/src/features/workout/server/viewer";
 import { hasProfile, personName, toWho } from "@/src/lib/person";
 import { plural } from "@/src/lib/plural";
 import { setVolumeKg } from "@/src/lib/sets";
-import { formatDuration } from "@/src/lib/time";
+import { formatDuration, localDateOf } from "@/src/lib/time";
 import { categoryLabel } from "@/src/server/activities/category-label";
 import { requirePageUser } from "@/src/server/auth/dal";
 import { weekMetIds } from "@/src/server/social/feed";
@@ -61,6 +61,9 @@ export default async function WorkoutPage({ params, searchParams }: { params: Pr
     ...(w.exercises.length > 0 ? [plural(w.exercises.length, "ejercicio", "ejercicios"), plural(sets.length, "serie", "series")] : [duration]),
     ...(volumeKg > 0 ? [formatVolume(volumeKg)] : []),
   ].join(" · ");
+  // "Fuerza del 30 dic". Se ofrece al terminar y queda en el detalle, por si salió sin guardarla.
+  const localDay = (d: Date) => localDateOf(d, w.user.timezone);
+  const newRoutineName = own && w.canBecomeRoutine ? `${activity} del ${shortDate(localDay(w.startedAt), localDay(new Date(now)))}` : null;
   const profile = own ? "/profile" : hasProfile(w.user) ? `/u/${w.userId}` : undefined;
   const audienceLine = audience && audienceText(audience.names.map((n) => personName(n)), audience.total);
   // Con la letra muy grande, el texto baja debajo de la cara en vez de cortarse.
@@ -84,7 +87,7 @@ export default async function WorkoutPage({ params, searchParams }: { params: Pr
       />
       <div className="grid grid-cols-1 gap-2.5">
         {justSaved && (
-          <JustSaved activityId={w.id} audience={audienceLine} photoCount={w.media.length} notes={{ title: name, publicNote: w.publicNote, privateNote: w.notes }} routine={changes} />
+          <JustSaved activityId={w.id} audience={audienceLine} photoCount={w.media.length} notes={{ title: name, publicNote: w.publicNote, privateNote: w.notes }} routine={changes} newRoutineName={newRoutineName} />
         )}
         {own && !justSaved && (
           <Card as="section" title="Tus notas" label="Tus notas" className="grid grid-cols-1 gap-2.5">
@@ -111,7 +114,7 @@ export default async function WorkoutPage({ params, searchParams }: { params: Pr
 
         {own ? <WorkoutPoints points={points} /> : <WorkoutTotals totals={totals} />}
         {own && <WeekPoints points={points} />}
-        <WorkoutExercises exercises={w.exercises} routine={w.routine} own={own} />
+        <WorkoutExercises exercises={w.exercises} routine={w.routine} own={own} saveAs={newRoutineName && !justSaved ? { activityId: w.id, defaultName: newRoutineName } : null} />
 
         <Card as="section" title={<span className="text-[length:min(1em,10vw)]">Reacciones</span>}>
           <div className="mt-2.5">

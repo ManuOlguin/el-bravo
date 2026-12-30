@@ -21,7 +21,8 @@ export type RoutineChange =
 
 type PlanExercise = RoutineForEditor["exercises"][number];
 type PlanSet = PlanExercise["sets"][number];
-type DoneSet = DoneExercise["sets"][number];
+type Done = ActivityInput["exercises"][number];
+type DoneSet = Done["sets"][number];
 type InputExercise = RoutineInput["exercises"][number];
 type InputSet = InputExercise["sets"][number];
 
@@ -57,6 +58,9 @@ function sharedRest(sets: DoneSet[]): number | null {
   const first = sets[0]?.restSeconds ?? null;
   return sets.every((s) => (s.restSeconds ?? null) === first) ? first : null;
 }
+
+/** Un ejercicio hecho, como ejercicio de rutina. Las notas son de ese día: no pasan. */
+const newExercise = (d: Done): InputExercise => ({ exerciseId: d.exerciseId, notes: null, restSeconds: sharedRest(d.sets), sets: d.sets.slice(0, MAX_SETS).map(newSet) });
 
 /** Une cada ejercicio hecho con el de la rutina: primero por enlace, después por ejercicio. Cada uno se usa una vez. */
 function pairExercises(plan: PlanExercise[], done: DoneExercise[]) {
@@ -154,10 +158,21 @@ export function mergeWorkoutIntoRoutine(routine: RoutineForEditor, done: DoneExe
 
   for (const d of added.slice(0, MAX_EXERCISES - exercises.length)) {
     changes.push({ kind: "exerciseAdded", exercise: d.exerciseName });
-    exercises.push({ exerciseId: d.exerciseId, notes: null, restSeconds: sharedRest(d.sets), sets: d.sets.slice(0, MAX_SETS).map(newSet) });
+    exercises.push(newExercise(d));
   }
 
   return { changes, next: { name: routine.name, notes: routine.notes, exercises } };
+}
+
+/** La rutina que queda de un entrenamiento sin rutina: lo mismo que se hizo. Si las series descansaron distinto, cada una lleva el suyo. */
+export function routineFromWorkout(name: string, done: Done[]): RoutineInput {
+  return {
+    name,
+    exercises: done.map((d) => {
+      const e = newExercise(d);
+      return e.restSeconds === null ? { ...e, sets: e.sets.map((s, i) => ({ ...s, restSeconds: d.sets[i].restSeconds })) } : e;
+    }),
+  };
 }
 
 /**

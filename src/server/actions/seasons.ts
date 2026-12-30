@@ -9,6 +9,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/src/lib/db";
 import { dbDateToLocalDate, localDateOf, localDateToDbDate } from "@/src/lib/time";
 import { requireGroupAdmin, requireGroupOwner, requireUser, AuthError } from "@/src/server/auth/dal";
+import { awardSeasonBadges } from "@/src/server/badges/award";
 import { ok, fail, parseInput, runAction, type ActionResult } from "@/src/server/http/result";
 import { seasonInputSchema, type SeasonInput } from "@/src/schemas/season";
 import { activeRole, lockGroup } from "@/src/server/groups/membership";
@@ -213,8 +214,10 @@ export async function updateSeasonAction(seasonId: string, input: SeasonInput): 
         return { status: now.status, reveal: now.resultsReveal, changes };
       }, TX_OPTS);
       const closesNow = status === "active" && d.endDate < today;
-      if (closesNow) await finalizeSeason(seasonId, { publish: reveal === "auto" });
-      else await recomputeSeason(seasonId);
+      if (closesNow) {
+        await finalizeSeason(seasonId, { publish: reveal === "auto" });
+        if (reveal === "auto") await quietly("season badges", () => awardSeasonBadges(seasonId));
+      } else await recomputeSeason(seasonId);
       if (status === "active" && changes.endEarlier) await quietly("closed early", () => emitSeasonClosedEarly(seasonId, user.id));
       // Terminada y sin cerrar también: los puntos cambian y nadie los ve cambiar.
       if (status !== "upcoming" && (changes.rules || datesMoved(status, changes))) {
@@ -259,7 +262,10 @@ export async function finalizeSeasonAction(seasonId: string): Promise<ActionResu
       },
     });
     if (closed && status === "active") await quietly("closed early", () => emitSeasonClosedEarly(seasonId, user.id));
-    if (closed && publish) await quietly("season published", () => emitSeasonPublished(seasonId));
+    if (closed && publish) {
+      await quietly("season published", () => emitSeasonPublished(seasonId));
+      await quietly("season badges", () => awardSeasonBadges(seasonId));
+    }
     revalidateGroup(s.groupId);
     return ok(undefined, `Cerraste ${s.name}`);
   });
@@ -311,13 +317,14 @@ export async function publishSeasonResultsAction(seasonId: string, delivery?: "a
       await publishSeasonResults(seasonId, { db: tx });
     });
     await quietly("season published", () => emitSeasonPublished(seasonId));
+    await quietly("season badges", () => awardSeasonBadges(seasonId));
     revalidateGroup(s.groupId);
     return ok(undefined, "Publicaste los resultados");
   });
 }
 
-/** Admin: un link que vence a los 2 minutos y sirve una sola vez. Pedirlo no abre los resultados: eso queda registrado al bajar el PDF. */
-export async function requestResultsPdfAction(seasonId: string): Promise<ActionResult<{ url: string; fileName: string }>> {
+/** Admin: un link al PDF o al archivo de datos, que vence a los 2 minutos y sirve una sola vez. Pedirlo no abre los resultados: eso queda registrado al bajarlo. */
+export async function requestResultsPdfAction(seasonId: string, format: "pdf" | "json" = "pdf"): Promise<ActionResult<{ url: string; fileName: string }>> {
   return seasonAction(async () => {
     await requireUser(); // sesión antes de buscar la temporada
     const s = await loadSeason(seasonId);
@@ -326,7 +333,8 @@ export async function requestResultsPdfAction(seasonId: string): Promise<ActionR
     await onClosedSeason(s, user.id, (tx) => tx.season.update({ where: { id: seasonId }, data: { resultsPdfNonce: nonce } }));
     revalidateGroup(s.groupId);
     const token = await signPdfToken({ seasonId, userId: user.id, nonce });
-    return ok({ url: `/api/seasons/${seasonId}/results.pdf?token=${encodeURIComponent(token)}`, fileName: `${s.name}.pdf` });
+    const extension = format === "json" ? "json" : "pdf";
+    return ok({ url: `/api/seasons/${seasonId}/results.${extension}?token=${encodeURIComponent(token)}`, fileName: `${s.name}.${extension}` });
   });
 }
 
@@ -343,6 +351,7 @@ export async function reopenSeasonAction(seasonId: string): Promise<ActionResult
       },
     });
     await quietly("season reopened", () => emitSeasonRulesChanged(seasonId, user.id, "reopened"));
+    await quietly("season badges", () => awardSeasonBadges(seasonId));
     revalidateGroup(s.groupId);
     return ok(undefined, `Reabriste ${s.name}`);
   });

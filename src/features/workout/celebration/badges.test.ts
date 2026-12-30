@@ -6,19 +6,22 @@ import { BadgeProgressStep } from "./BadgeProgressStep";
 import { BadgesStep } from "./BadgesStep";
 
 const change = (o: Partial<BadgeChange>): BadgeChange => ({
-  code: "GYM_RAT", name: "Gym Rat", iconKey: "dumbbell", levelBefore: 1, levelAfter: 2, progressBefore: 90, progressAfter: 100, nextThreshold: 250, maxLevel: 4, ...o,
+  code: "GYM_RAT", name: "Gym Rat", iconKey: "dumbbell", levelBefore: 1, levelAfter: 2, progressBefore: 90, progressAfter: 100, nextThreshold: 250, floor: 100, maxLevel: 4, ...o,
 });
-/** Cada escudo, por su marca: ganado, de constancia (naranja) o todavía no (gris). */
-const shields = (out: string) => [...out.matchAll(/<span aria-hidden="true" class="[^"]*badge-shield[^"]*"([^>]*)>/g)].map((m) => (m[1].includes("data-missing") ? "gris" : m[1].includes("data-streak") ? "naranja" : "verde"));
+/** El rango de cada aro. */
+const rings = (out: string) => [...out.matchAll(/class="badge-ring badge-rank" data-rank="(\d)"/g)].map((m) => Number(m[1]));
 
-it("las que subieron se festejan con su escudo", () => {
-  const changes = [change({}), change({ code: "IMPARABLE", name: "Imparable", iconKey: "bolt", levelBefore: 0, levelAfter: 1 })];
-  expect(shields(html(h(BadgesStep, { step: { kind: "badges", changes } })))).toEqual(["verde", "naranja"]);
+it("las que subieron se festejan con su aro y el nombre del rango", () => {
+  const changes = [change({}), change({ code: "IMPARABLE", name: "Imparable", iconKey: "bolt", levelBefore: 0, levelAfter: 1, floor: 4 })];
+  const out = html(h(BadgesStep, { step: { kind: "badges", changes } }));
+  expect(rings(out)).toEqual([2, 1]);
+  expect(out).toContain(">Plata<");
+  expect(html(h(BadgesStep, { step: { kind: "badges", changes: [change({})] } }))).toContain("Gym Rat, Plata");
 });
 
-it("las que avanzaron, también: gris si todavía no la ganaste", () => {
-  const changes = [change({ levelBefore: 2 }), change({ code: "MARATONISTA", iconKey: "clock", levelBefore: 0, levelAfter: 0, progressAfter: 505, nextThreshold: 600, unit: { one: "min", many: "min" } })];
+it("las que avanzaron, también: sin color si todavía no la ganaste", () => {
+  const changes = [change({ levelBefore: 2 }), change({ code: "MARATONISTA", iconKey: "clock", levelBefore: 0, levelAfter: 0, progressAfter: 505, floor: 0, nextThreshold: 600, unit: { one: "min", many: "min" } })];
   const out = html(h(BadgeProgressStep, { step: { kind: "badgeProgress", changes } }));
-  expect(shields(out)).toEqual(["verde", "gris"]);
+  expect(rings(out)).toEqual([2, 0]);
   expect(out).toContain("Faltan 95 min para ganarla");
 });

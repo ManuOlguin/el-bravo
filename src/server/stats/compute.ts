@@ -5,7 +5,7 @@
  * "Semana cumplida" = semana (lunes a domingo, zona del usuario) que llega al objetivo que valía entonces.
  * Qué se cuenta lo decide `week.ts`, el mismo que usa la insignia "Imparable": así ambos números coinciden.
  */
-import { addDays, addWeeks, localDateOf, localTimeOf, weekKeyOf, weekKeyOfLocalDate, type LocalDate, type WeekKey } from "@/src/lib/time";
+import { addDays, addWeeks, localDateOf, localTimeOf, weekKeyOf, weekKeyOfLocalDate, weekKeysBetween, type LocalDate, type WeekKey } from "@/src/lib/time";
 import { goalForWeek, type GoalHistory } from "./goal";
 import { bestStreak, countByWeek, metWeeks, streakEndingAt, weekCountsDays } from "./week";
 
@@ -20,11 +20,9 @@ export type StatsActivity = {
 };
 
 /** Rango del selector de /stats. Afecta todo lo que tiene "del rango" en `UserStats`. */
-export type StatsRange = "4w" | "12w" | "all";
-export const STATS_RANGES: readonly StatsRange[] = ["4w", "12w", "all"];
-export function isStatsRange(v: unknown): v is StatsRange {
-  return typeof v === "string" && (STATS_RANGES as readonly string[]).includes(v);
-}
+export type StatsRange = "4w" | "12w" | "all" | "this-year" | DateRange;
+/** Los dos días entran. */
+export type DateRange = { from: LocalDate; to: LocalDate };
 
 export type PersonalRecord = {
   exerciseId: string;
@@ -57,13 +55,16 @@ export type UserStats = {
   bestStreakWeeks: number;
   /** Total de semanas con el objetivo cumplido. */
   perfectWeeks: number;
-  /** Semanas que cubre el rango elegido: de `start` (lunes) a la actual. */
-  range: { start: WeekKey; weeks: number };
+  /**
+   * Qué cubre el rango elegido: los días de `from` a `to`, y las semanas que tocan desde `start` (lunes). Los totales son de esos
+   * días; el objetivo se mira por semanas enteras, porque una semana se cumple o no se cumple completa.
+   */
+  range: { start: WeekKey; weeks: number; from: LocalDate; to: LocalDate };
   totals: { workouts: number; minutes: number; volumeKg: number; sets: number };
   /** Últimas 12 semanas (sin contar las anteriores al primer entrenamiento). */
   averages: { workoutsPerWeek: number; minutesPerWorkout: number };
   longestWorkoutMinutes: number;
-  /** Del rango elegido (12 semanas por defecto), de la más vieja a la actual, con ceros. */
+  /** Del rango elegido (12 semanas por defecto), de la más vieja a la más nueva, con ceros. En las puntas, solo los días que entran. */
   weekly: { weekKey: WeekKey; workouts: number; minutes: number }[];
   /** Del rango elegido, por minutos desc. */
   byCategory: { categoryId: string; name: string; workouts: number; minutes: number }[];
@@ -100,8 +101,19 @@ export type StatsContext = {
 const AVERAGE_WEEKS = 12;
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
-/** Cantidad de semanas (incluida la actual) que muestra cada rango. */
-function rangeWeeks(range: StatsRange, current: WeekKey, firstWeek: WeekKey | null): number {
+/** Los días que cubre el rango. Los de semanas van de lunes a domingo; los de fechas no empiezan antes de la semana del primer entrenamiento. */
+function rangeDays(range: StatsRange, today: LocalDate, firstWeek: WeekKey | null): DateRange {
+  if (range === "this-year" || typeof range === "object") {
+    const { from, to } = range === "this-year" ? { from: `${today.slice(0, 4)}-01-01`, to: today } : range;
+    const start = firstWeek && firstWeek > from ? firstWeek : from;
+    return { from: firstWeek && start <= to ? start : to, to };
+  }
+  const current = weekKeyOfLocalDate(today);
+  return { from: addWeeks(current, -(rangeWeeks(range, current, firstWeek) - 1)), to: addDays(current, 6) };
+}
+
+/** Cantidad de semanas (incluida la actual) que muestra cada rango de semanas. */
+function rangeWeeks(range: "4w" | "12w" | "all", current: WeekKey, firstWeek: WeekKey | null): number {
   if (range === "4w") return 4;
   if (range === "12w" || !firstWeek) return 12;
   let n = 1;
@@ -123,12 +135,12 @@ export function computeUserStats(
   const totals = { workouts: 0, minutes: 0, volumeKg: 0, sets: 0 };
   let longest = 0;
   let firstWeek: WeekKey | null = null;
-  const enriched: { week: WeekKey; a: StatsActivity }[] = [];
+  const enriched: { date: LocalDate; week: WeekKey; a: StatsActivity }[] = [];
 
   for (const a of activities) {
     const date = localDateOf(a.startedAt, tz);
     const week = weekKeyOfLocalDate(date);
-    enriched.push({ week, a });
+    enriched.push({ date, week, a });
     const w = perWeek.get(week) ?? { workouts: 0, minutes: 0 };
     w.workouts++;
     w.minutes += a.durationMinutes;
@@ -144,23 +156,26 @@ export function computeUserStats(
   }
   totals.volumeKg = round1(totals.volumeKg);
 
-  const counts = countByWeek(enriched.map(({ a }) => localDateOf(a.startedAt, tz)), ctx.countsDaysFrom);
+  const counts = countByWeek(enriched.map(({ date }) => date), ctx.countsDaysFrom);
   const met = metWeeks(counts, ctx.goals);
   const { signupWeek } = ctx;
   const skipped = signupWeek && signupWeek < current && !met.has(signupWeek) ? signupWeek : null;
 
   // Serie semanal del rango elegido.
-  const nWeeks = rangeWeeks(range, current, firstWeek);
-  const rangeStart = addWeeks(current, -(nWeeks - 1));
-  const weekly = Array.from({ length: nWeeks }, (_, i) => {
-    const weekKey = addWeeks(rangeStart, i);
-    const w = perWeek.get(weekKey);
-    return { weekKey, workouts: w?.workouts ?? 0, minutes: w?.minutes ?? 0 };
-  });
+  const days = rangeDays(range, localDateOf(now, tz), firstWeek);
+  const inRange = enriched.filter(({ date }) => date >= days.from && date <= days.to);
+  const weekly = weekKeysBetween(days.from, days.to).map((weekKey) => ({ weekKey, workouts: 0, minutes: 0 }));
+  const rangeStart = weekly[0].weekKey;
+  const rangeEnd = weekly[weekly.length - 1].weekKey;
+  const byWeek = new Map(weekly.map((w) => [w.weekKey, w]));
+  for (const { week, a } of inRange) {
+    const w = byWeek.get(week)!;
+    w.workouts++;
+    w.minutes += a.durationMinutes;
+  }
 
   const cats = new Map<string, { categoryId: string; name: string; workouts: number; minutes: number }>();
-  for (const { week, a } of enriched) {
-    if (week < rangeStart || week > current) continue;
+  for (const { a } of inRange) {
     const c = cats.get(a.categoryId) ?? { categoryId: a.categoryId, name: a.categoryName, workouts: 0, minutes: 0 };
     c.workouts++;
     c.minutes += a.durationMinutes;
@@ -168,9 +183,7 @@ export function computeUserStats(
   }
   const byWeekdayInRange = Array.from({ length: 7 }, () => ({ workouts: 0, minutes: 0 }));
   const dayparts = new Map<Daypart, { workouts: number; minutes: number }>(DAYPARTS.map((k) => [k, { workouts: 0, minutes: 0 }]));
-  for (const { week, a } of enriched) {
-    if (week < rangeStart || week > current) continue;
-    const date = localDateOf(a.startedAt, tz);
+  for (const { date, week, a } of inRange) {
     const wd = byWeekdayInRange[Math.round((Date.parse(date) - Date.parse(week)) / 86_400_000)];
     wd.workouts++;
     wd.minutes += a.durationMinutes;
@@ -187,7 +200,7 @@ export function computeUserStats(
       daysPerWeek.set(week, (daysPerWeek.get(week) ?? 0) + 1);
     }
     // Sin penalizar las semanas anteriores al primer entrenamiento.
-    for (let w = firstWeek > rangeStart ? firstWeek : rangeStart; w <= current; w = addWeeks(w, 1)) {
+    for (let w = firstWeek > rangeStart ? firstWeek : rangeStart; w <= rangeEnd; w = addWeeks(w, 1)) {
       const n = counts.get(w) ?? 0;
       const goal = goalForWeek(ctx.goals, w);
       goalProgress.push({ weekKey: w, goal, done: Math.min(n, goal), extra: Math.max(0, n - goal), days: daysPerWeek.get(w) ?? 0, current: w === current, ...(w === skipped ? { skipped: true as const } : {}) });
@@ -224,7 +237,7 @@ export function computeUserStats(
     activeWeeksStreak: streakEndingAt(new Set(perWeek.keys()), current, skipped),
     bestStreakWeeks: bestStreak(met),
     perfectWeeks: met.size,
-    range: { start: rangeStart, weeks: nWeeks },
+    range: { start: rangeStart, weeks: weekly.length, ...days },
     totals,
     averages: {
       workoutsPerWeek: avgWorkouts === 0 ? 0 : round1(avgWorkouts / avgWeeks),

@@ -10,7 +10,9 @@ export type BadgeChange = {
   progressBefore: number;
   progressAfter: number;
   nextThreshold: number | null;
-  /** Cuántos niveles tiene la insignia: "nivel 2 de 5". */
+  /** Desde dónde se cuenta lo que falta: el umbral del rango que ya tiene. */
+  floor: number;
+  /** Cuántos rangos tiene la insignia. */
   maxLevel: number;
   /** Qué se cuenta: "Faltan 95 min". */
   unit?: BadgeUnit | null;

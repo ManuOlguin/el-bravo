@@ -14,11 +14,11 @@ import { statsHeadline } from "@/src/features/stats/headline";
 import { marksTrend } from "@/src/features/stats/marks";
 import { MarksModule } from "@/src/features/stats/MarksModule";
 import { MuscleGroups } from "@/src/features/stats/MuscleGroups";
-import { statsRange } from "@/src/features/stats/range";
+import { rangePhrase, statsRange } from "@/src/features/stats/range";
 import { RangePicker } from "@/src/features/stats/RangePicker";
 import { TimeModule } from "@/src/features/stats/TimeModule";
 import { WorkoutHistory } from "@/src/features/stats/WorkoutHistory";
-import { weeksSinceMet, weeksWithHistory } from "@/src/features/stats/weeks";
+import { cutsWeeks, weeksSinceMet, weeksWithHistory } from "@/src/features/stats/weeks";
 import "@/src/features/stats/stats.css";
 
 export const metadata: Metadata = { title: "Stats" };
@@ -26,8 +26,9 @@ export const metadata: Metadata = { title: "Stats" };
 export default async function StatsPage({ searchParams }: { searchParams: Promise<{ range?: string; dia?: string | string[]; mes?: string | string[] }> }) {
   const user = await requirePageUser();
   const { range: raw, dia, mes } = await searchParams;
-  const range = statsRange(raw);
-  // La constancia es de siempre: no depende del período.
+  const today = localDateOf(new Date(), user.timezone);
+  const range = statsRange(raw, today);
+  // La racha y el título son de hoy: no dependen del período.
   const [all, ranged] = await Promise.all([
     getUserStats(user.id, { range: "all" }),
     range === "all" ? null : getUserStats(user.id, { range }),
@@ -55,10 +56,14 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
     );
   }
 
-  const extras = await getStatsExtras(user.id, { tz: user.timezone, start: stats.range.start });
+  const extras = await getStatsExtras(user.id, { tz: user.timezone, start: stats.range.from, end: stats.range.to });
+  const phrase = rangePhrase(range, today);
+  // El año y las fechas mandan también en las marcas y en el historial. Con los períodos de semanas y "Todo", los dos son de siempre.
+  const period = range === "this-year" || typeof range === "object" ? { from: stats.range.from, to: stats.range.to } : null;
+  const trainedDays = period ? Object.fromEntries(Object.entries(extras.trainedDays).filter(([d]) => d >= period.from && d <= period.to)) : extras.trainedDays;
+  const workouts = stats.weekly.reduce((n, w) => n + w.workouts, 0);
   const weeks = weeksWithHistory(stats);
-  const today = localDateOf(new Date(), user.timezone);
-  const picked = pickedFrom({ dia, mes }, extras.trainedDays, today);
+  const picked = pickedFrom({ dia, mes }, trainedDays, period?.to ?? today);
   const month = picked.day ? monthKey(picked.day) : picked.month;
   const sinceMet = weeksSinceMet(all.goalProgress);
   const headline = statsHeadline({
@@ -82,29 +87,26 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
         <p className="mt-1 text-ui-sm text-fg-muted">{headline.detail}</p>
       </header>
 
-      <Section title="¿Venís cumpliendo?">
-        <ConsistencyModule
-          weeks={all.goalProgress}
-          streak={all.currentStreakWeeks}
-          best={all.bestStreakWeeks}
-          goal={all.thisWeek.goal}
-        />
-      </Section>
-
       {/* Desde acá para abajo manda el período. */}
       <div className="mt-2">
-        <RangePicker value={range} path="/stats" />
+        <RangePicker value={range} days={typeof range === "object" ? range : stats.range} today={today} path="/stats" />
       </div>
+
+      <Section title="¿Venís cumpliendo?">
+        <ConsistencyModule all={all} goal={all.thisWeek.goal} weeks={stats.goalProgress} count={stats.range.weeks} past={stats.range.to < all.thisWeek.weekKey} />
+      </Section>
 
       <Section title="¿Cuánto entrenás?">
         <TimeModule
           weeks={weeks}
           goalWeeks={all.goalProgress}
-          workouts={weeks.reduce((n, w) => n + w.workouts, 0)}
+          workouts={workouts}
           minutes={extras.minutes}
           volumeKg={extras.volumeKg}
           sets={extras.sets}
-          range={range}
+          phrase={phrase}
+          period={stats.range}
+          today={today}
           current={all.thisWeek.weekKey}
         />
       </Section>
@@ -116,21 +118,24 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
           ) : (
             <p className="px-1 text-ui-sm text-fg-muted">Nada en este período.</p>
           )}
-          <MuscleGroups data={stats.muscleMinutes} range={range} />
+          <MuscleGroups data={stats.muscleMinutes} phrase={phrase} />
         </div>
       </Section>
 
-      <MarksModule marks={extras.marks} />
+      <MarksModule marks={period ? extras.periodMarks : extras.marks} period={period !== null} />
 
-      <AllNumbers stats={stats} extras={extras} range={range} />
+      <AllNumbers stats={stats} extras={extras} phrase={phrase} cut={cutsWeeks(stats.range, today)} />
 
       <WorkoutHistory
+        // Otro período es otro historial. Los de semanas comparten el mismo, y ahí lo elegido no se mueve.
+        key={period ? `${period.from}..${period.to}` : "all"}
+        period={period}
         initial={{ month, items: await getWorkoutsOfMonth(user.id, month, user.timezone) }}
         tz={user.timezone}
-        weeks={all.goalProgress}
+        weeks={period ? stats.goalProgress : all.goalProgress}
         today={today}
-        total={all.totals.workouts}
-        trainedDays={extras.trainedDays}
+        total={period ? workouts : all.totals.workouts}
+        trainedDays={trainedDays}
       />
     </div>
   );

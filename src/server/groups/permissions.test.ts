@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canDisqualifyClosed, canInvite, canKick, canSetRole, defaultSuccessor, isGroupOwner, restorableIds, type GroupPerson } from "./permissions";
+import { canDisqualifyClosed, canInvite, canKick, canSetRole, canStepDown, defaultSuccessor, isGroupOwner, restorableIds, type GroupPerson } from "./permissions";
 
 const open = { ownerId: "owner", membersCanInvite: true };
 const closed = { ownerId: "owner", membersCanInvite: false };
@@ -31,6 +31,16 @@ describe("canKick", () => {
     [member, member2, false], [member, admin, false],
   ])("%#", (actor, target, expected) => expect(canKick(open, actor, target)).toBe(expected));
   it("sin dueño, nadie saca a un admin", () => expect(canKick(orphan, admin, admin2)).toBe(false));
+});
+
+describe("canStepDown", () => {
+  const people = (...list: GroupPerson[]) => list.map((p) => ({ userId: p.userId, role: p.role! }));
+  it("solo un admin que no es el dueño, y siempre que quede otro", () => {
+    const g = { ...open, members: people(owner, admin, member) };
+    expect(["owner", "admin", "member", "gone"].map((id) => canStepDown(g, id))).toEqual([false, true, false, false]);
+    expect(canStepDown({ ...orphan, members: people(admin, member) }, "admin")).toBe(false);
+    expect(canStepDown({ ...orphan, members: people(admin, admin2) }, "admin")).toBe(true);
+  });
 });
 
 describe("canSetRole", () => {

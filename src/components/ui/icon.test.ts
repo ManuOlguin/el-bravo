@@ -32,6 +32,10 @@ describe("Icon", () => {
     expect(iconNames).toEqual(expect.arrayContaining(["play", "pause", "stop"]));
   });
 
+  it("está la manija de arrastrar", () => {
+    expect(iconNames).toContain("grip");
+  });
+
   it("`filled` lo rellena (pestaña activa)", () => {
     expect(html(h(Icon, { name: "home", filled: true }))).toContain('fill="currentColor"');
   });

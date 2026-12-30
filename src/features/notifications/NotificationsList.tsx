@@ -2,11 +2,12 @@
 
 import { useState, useTransition } from "react";
 import { Button, EmptyState, Section, toast } from "@/src/components/ui";
-import { listNotificationsAction, markAllReadAction } from "@/src/server/actions/notifications";
+import { listNotificationsAction, markAllReadAction, markReadAction } from "@/src/server/actions/notifications";
 import { followingAmongAction } from "@/src/server/actions/social";
 import type { NotificationView } from "@/src/server/notifications/queries";
 import { groupByDay } from "./format";
 import { NotificationItem, emitNotificationsChanged } from "./NotificationItem";
+import { forgetReadHere, markReadHere, readTogether, withReadHere } from "./read-here";
 
 const PAGE = 20;
 const newFollowers = (items: NotificationView[]) => items.flatMap((i) => (i.type === "new_follower" && i.actor ? [i.actor.id] : []));
@@ -24,7 +25,7 @@ export function NotificationsList({
   initialFollowing: string[];
   tz: string;
 }) {
-  const [items, setItems] = useState(initialItems);
+  const [items, setItems] = useState(() => withReadHere(initialItems));
   const [cursor, setCursor] = useState(initialCursor);
   // Solo quienes se pudieron consultar llevan botón: mejor sin botón que con uno que miente.
   const [follows, setFollows] = useState(() => new Map(newFollowers(initialItems).map((id) => [id, initialFollowing.includes(id)])));
@@ -55,6 +56,17 @@ export function NotificationsList({
     });
   }
 
+  /** En segundo plano, mientras se abre. Si no se pudo marcar, no molesta: al volver figura como nueva. */
+  function markOne(item: NotificationView) {
+    const ids = readTogether(items, item);
+    markReadHere(ids);
+    setItems(withReadHere);
+    markReadAction(item.id).then(
+      (r) => (r.ok ? emitNotificationsChanged() : forgetReadHere(ids)),
+      () => forgetReadHere(ids)
+    );
+  }
+
   function markAll() {
     startMarking(async () => {
       try {
@@ -63,7 +75,8 @@ export function NotificationsList({
           toast.error(r.error);
           return;
         }
-        setItems((prev) => prev.map((i) => ({ ...i, read: true })));
+        markReadHere(items.map((i) => i.id));
+        setItems(withReadHere);
         emitNotificationsChanged();
       } catch {
         toast.error("No pudimos conectarnos. Probá de nuevo.");
@@ -98,7 +111,7 @@ export function NotificationsList({
                   item={item}
                   tz={tz}
                   now={now}
-                  onRead={(id) => setItems((prev) => prev.map((i) => (i.id === id ? { ...i, read: true } : i)))}
+                  onRead={markOne}
                   follow={isFollowing === undefined ? undefined : { isFollowing }}
                 />
               );

@@ -10,6 +10,8 @@ vi.mock("@/src/server/notifications", async (orig) => ({
   ...(await orig<typeof import("@/src/server/notifications")>()),
   notify: vi.fn(async () => {}),
 }));
+// Las insignias tienen su test (`badges/award.int.test.ts`); acá se cuentan las transacciones de la reacción.
+vi.mock("@/src/server/badges/award", () => ({ awardBadges: vi.fn() }));
 
 import { toggleReactionAction } from "@/src/server/actions/social";
 import { canViewUserActivities, getReactionSummaries, REACTION_EMOJIS, toggleReaction } from "./reactions";

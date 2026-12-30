@@ -22,6 +22,8 @@ npx tsx scripts/data/enroll-season-members.ts --revert --from-snapshot <archivo>
 
 - `clear-new-notifications` no es parte de la publicación: solo se usa para volver a la app anterior, después de volver el código. Saca las notificaciones y preferencias de los tipos que esa app no conoce.
 
+- `badge-ranks` es de después del rediseño y no depende de los demás. Se corre una vez, **después** de publicar las insignias por rango: carga las 34 y le pone a cada persona las que ya tendría, sin avisar. Reemplaza a la siembra: no hace falta `npm run seed`. Antes del deploy no: el código viejo avisaría de cada insignia nueva con el próximo entrenamiento. `--revert` vuelve al catálogo anterior y recalcula con él; El Profe se pierde y se rehace con las copias que queden.
+
 ## Orden
 
 | | Antes del deploy, con la migración aplicada | Después del deploy |

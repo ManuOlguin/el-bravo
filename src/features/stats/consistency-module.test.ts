@@ -12,7 +12,7 @@ const weeks = (counts: number[], goals: number | number[] = 3): GoalWeek[] =>
     const goal = typeof goals === "number" ? goals : goals[i];
     return { weekKey: addWeeks(NOW, i - counts.length + 1), goal, done: Math.min(n, goal), extra: Math.max(0, n - goal), days: n, current: i === counts.length - 1 };
   });
-const render = (w: GoalWeek[], streak = 0, best = 0, goal = 3) => html(h(ConsistencyModule, { weeks: w, streak, best, goal }));
+const render = (w: GoalWeek[], streak = 0, best = 0, goal = 3) => html(h(ConsistencyModule, { all: { goalProgress: w, currentStreakWeeks: streak, bestStreakWeeks: best }, weeks: w, count: w.length < 12 ? 12 : w.length, goal }));
 /** El dibujo de 12 semanas; el de 6 es para letra grande. */
 const many = (out: string) => out.split('data-weeks="many"')[1].split('data-weeks="few"')[0];
 const count = (out: string, part: string) => out.split(part).length - 1;
@@ -86,5 +86,41 @@ describe("¿Venís cumpliendo?", () => {
       "Semana del 21 de diciembre: 7 días entrenados, objetivo 3 días, cumplida.",
       "Semana del 28 de diciembre: 1 día entrenado, objetivo 3 días, en curso.",
     ]);
+  });
+});
+
+describe("con un período elegido", () => {
+  const all = { goalProgress: FLOR, currentStreakWeeks: 7, bestStreakWeeks: 7 };
+  const of = (w: GoalWeek[], count: number, past = false) => html(h(ConsistencyModule, { all, weeks: w, count, past, goal: 3 }));
+
+  it("dibuja solo esas semanas, sin rellenar hasta 12", () => {
+    const out = many(of(FLOR.slice(-4), 4));
+    expect(count(out, 'class="stats-date"')).toBe(4);
+    expect(count(out, 'data-state="future"')).toBe(0);
+    expect(of(FLOR.slice(-4), 4)).toContain("semanas seguidas");
+  });
+
+  it("si ya terminó, el número grande son sus semanas cumplidas y no la racha de hoy", () => {
+    const out = of(FLOR.slice(6, 10), 4, true); // 2, 2, 3, 3
+    expect(out).toMatch(/>2<span[^>]*>de 4<\/span>/);
+    expect(out).toContain("semanas cumplidas");
+    for (const gone of ["seguidas", "mejor racha", "esta semana"]) expect(out).not.toContain(gone);
+    expect(count(many(out), 'data-state="future"')).toBe(0);
+  });
+
+  it("la línea y su cartel son del objetivo de entonces", () => {
+    expect(of(weeks([2, 2, 1], [2, 2, 4]).slice(0, 2), 2, true)).toContain("tu objetivo: 2 días");
+  });
+
+  it("sin semanas, un cero y nada dibujado", () => {
+    const out = of([], 1, true);
+    expect(out).toContain(">0<");
+    expect(out).not.toContain("tu objetivo");
+    expect(out).not.toContain("stats-chart");
+  });
+
+  it("con más de 12 semanas dice cuántas se ven", () => {
+    expect(many(of(FLOR, 16))).toContain("Las últimas 12 semanas.");
+    expect(of(FLOR.slice(-12), 12)).not.toContain("Las últimas");
   });
 });

@@ -217,7 +217,7 @@ export async function setMemberRoleAction(groupId: string, userId: string, role:
     const admin = await requireGroupAdmin(gid.data);
     await setMemberRole(admin.id, gid.data, uid.data, r.data);
     revalidatePath(`/group/${gid.data}`);
-    return ok(undefined, "Cambiaste el rol");
+    return ok(undefined, uid.data === admin.id && r.data === "member" ? "Ya no sos admin" : "Cambiaste el rol");
   });
 }
 

@@ -1,8 +1,9 @@
 "use client";
-import { useEffect, useEffectEvent, useRef } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef } from "react";
 import { RoutineCover } from "@/src/components/game";
 import { Button, Card, Icon, ListRow, Pill, Section, Spinner, cn } from "@/src/components/ui";
 import { addDays, formatDuration, localDateOf, localTimeOf, weekKeyOf, type LocalDate, type WeekKey } from "@/src/lib/time";
+import type { DateRange } from "@/src/server/stats";
 import type { HistoryItem } from "@/src/server/stats/history";
 import { monthOfWeek, monthTitle, monthTotal, shortDay, type Month } from "./calendar";
 import { formatInt, formatKg } from "./format";
@@ -58,6 +59,7 @@ export function WorkoutHistory({
   today,
   total,
   trainedDays,
+  period = null,
 }: {
   /** El mes que trajo el servidor. */
   initial: { month: Month; items: HistoryItem[] };
@@ -65,15 +67,22 @@ export function WorkoutHistory({
   weeks: GoalWeek[];
   today: LocalDate;
   total: number;
-  /** De siempre: cuántos entrenamientos tuvo cada día. */
+  /** Cuántos entrenamientos tuvo cada día: de siempre, o del período. */
   trainedDays: Record<LocalDate, number>;
+  /** Si está, el historial es solo de esas fechas. */
+  period?: DateRange | null;
 }) {
-  const { day, month, items, failed, retry, showMonth, pickDay } = useMonthHistory(initial, trainedDays, today);
+  const { day, month, items: loaded, failed, retry, showMonth, pickDay } = useMonthHistory(initial, trainedDays, period?.to ?? today);
   const calendar = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
   /** La semana que pidió "Semana por semana", hasta mostrarla. */
   const target = useRef<WeekKey | null>(null);
   const dayOf = (i: HistoryItem) => localDateOf(i.startedAt, tz);
+  // El mes llega entero: de los de las puntas quedan los días del período.
+  const items = useMemo(
+    () => (period && loaded ? loaded.filter((i) => ((d) => d >= period.from && d <= period.to)(localDateOf(i.startedAt, tz))) : loaded),
+    [loaded, period, tz]
+  );
   const shown = day ? (items?.filter((i) => dayOf(i) === day) ?? null) : items;
   const count = day ? (trainedDays[day] ?? 0) : monthTotal(trainedDays, month);
 
@@ -111,7 +120,7 @@ export function WorkoutHistory({
       <Section title="Historial" className="[&>div:first-child]:flex-wrap" action={<p className="text-ui-sm font-semibold text-fg-muted">{howMany(total)}</p>}>
         <div className="grid grid-cols-1 gap-3">
           <div ref={calendar} tabIndex={-1} className="stats-calendar-fit outline-none">
-            <WorkoutCalendar days={trainedDays} weeks={weeks} today={today} month={month} onMonth={showMonth} picked={day} onPick={(d) => pickDay(d === day ? null : d)} />
+            <WorkoutCalendar days={trainedDays} weeks={weeks} today={today} period={period} month={month} onMonth={showMonth} picked={day} onPick={(d) => pickDay(d === day ? null : d)} />
           </div>
           {day ? (
             <button

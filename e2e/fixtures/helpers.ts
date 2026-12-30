@@ -14,14 +14,20 @@ export function creds(): E2ECredentials {
 }
 export const user = (key: E2EUserKey) => creds().users[key];
 
+let loginCount = 0;
+
 /** Completa /login y espera la redirección (a `/home` o al `next`). */
 export async function login(page: Page, key: E2EUserKey | { email: string; password: string }, opts: { next?: string } = {}) {
   const u = typeof key === "string" ? user(key) : key;
   await page.goto(opts.next ? `/login?next=${encodeURIComponent(opts.next)}` : "/login");
   await page.getByLabel("Email").fill(u.email);
   await page.getByLabel("Contraseña").fill(u.password);
+  // La suite entera hace más de 50 ingresos en 15 minutos, que es el límite por IP: cada ingreso sale de una propia.
+  loginCount += 1;
+  await page.context().setExtraHTTPHeaders({ "x-forwarded-for": `10.77.${Math.floor(loginCount / 250)}.${(loginCount % 250) + 1}` });
   await page.getByRole("button", { name: "Ingresar" }).click();
   await page.waitForURL((url) => !url.pathname.startsWith("/login"));
+  await page.context().setExtraHTTPHeaders({});
 }
 
 /** Página nueva (context propio) con la sesión iniciada. */

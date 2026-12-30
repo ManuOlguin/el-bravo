@@ -2,14 +2,13 @@
 import { useState } from "react";
 import { Button, Card, ListRow, Sheet } from "@/src/components/ui";
 import { closeSheetThen } from "@/src/lib/nav/back";
-import type { WeekKey } from "@/src/lib/time";
-import type { StatsRange } from "@/src/server/stats";
+import type { LocalDate, WeekKey } from "@/src/lib/time";
+import type { DateRange } from "@/src/server/stats";
 import { Facts } from "./Bars";
 import { formatHours, formatInt, formatKg } from "./format";
 import { goalDays } from "./headline";
-import { RANGE_PHRASE } from "./range";
 import { showWeek } from "./useMonthHistory";
-import { averageMinutes, weekTitle, weekTotal, type GoalWeek, type WeekMinutes } from "./weeks";
+import { averageMinutes, cutWeek, weekTitle, weekTotal, type GoalWeek, type WeekMinutes } from "./weeks";
 import "./stats.css";
 
 const workoutsLabel = (n: number) => `${formatInt(n)} ${n === 1 ? "entrenamiento" : "entrenamientos"}`;
@@ -22,7 +21,9 @@ export function TimeModule({
   minutes,
   volumeKg,
   sets,
-  range,
+  phrase,
+  period,
+  today,
   current,
 }: {
   weeks: WeekMinutes[];
@@ -31,7 +32,9 @@ export function TimeModule({
   minutes: number;
   volumeKg: number;
   sets: number;
-  range: StatsRange;
+  phrase: string;
+  period: DateRange;
+  today: LocalDate;
   current: WeekKey;
 }) {
   const [open, setOpen] = useState(false);
@@ -47,26 +50,31 @@ export function TimeModule({
   const detail = (w: WeekMinutes) => {
     const g = goals.get(w.weekKey);
     if (!w.workouts) return "nada";
-    return g ? `${weekTotal(g)} de ${goalDays(g.goal)}, ${workoutsLabel(w.workouts)}` : workoutsLabel(w.workouts);
+    // De una semana cortada se listan solo los días del período: "3 de 3 días" hablaría también de los de afuera.
+    return g && !cutWeek(w.weekKey, period, today) ? `${weekTotal(g)} de ${goalDays(g.goal)}, ${workoutsLabel(w.workouts)}` : workoutsLabel(w.workouts);
   };
 
   return (
     <>
       <Card title={`${formatHours(minutes)} en total`}>
         <p className="text-ui-xs text-on-tone">
-          {workoutsLabel(workouts)} {RANGE_PHRASE[range]}
+          {workoutsLabel(workouts)} {phrase}
         </p>
         {facts.length ? <Facts items={facts} /> : null}
-        <div role="img" aria-label={reading} className="stats-minutes mt-3.5">
-          <i style={{ bottom: `${(average / max) * 100}%` }} />
-          {weeks.map((w) => (
-            <span key={w.weekKey} style={{ height: `${(w.minutes / max) * 100}%` }} />
-          ))}
-        </div>
-        <p className="mt-1.5 text-ui-xs text-on-tone">{reading}</p>
-        <Button variant="secondary" fullWidth className="mt-3" onClick={() => setOpen(true)}>
-          Ver semana por semana
-        </Button>
+        {weeks.length ? (
+          <>
+            <div role="img" aria-label={reading} className="stats-minutes mt-3.5">
+              <i style={{ bottom: `${(average / max) * 100}%` }} />
+              {weeks.map((w) => (
+                <span key={w.weekKey} data-now={w.weekKey === current || undefined} style={{ height: `${(w.minutes / max) * 100}%` }} />
+              ))}
+            </div>
+            <p className="mt-1.5 text-ui-xs text-on-tone">{reading}</p>
+            <Button variant="secondary" fullWidth className="mt-3" onClick={() => setOpen(true)}>
+              Ver semana por semana
+            </Button>
+          </>
+        ) : null}
       </Card>
       <Sheet open={open} onClose={() => setOpen(false)} title="Semana por semana">
         <p className="text-ui-sm text-fg-muted">Tocá una para verla en el historial.</p>
@@ -75,7 +83,7 @@ export function TimeModule({
             <ListRow
               key={w.weekKey}
               className="px-0"
-              title={weekTitle(w.weekKey, current)}
+              title={weekTitle(w.weekKey, current, cutWeek(w.weekKey, period, today))}
               detail={detail(w)}
               onClick={w.workouts ? () => closeSheetThen(() => showWeek(w.weekKey)) : undefined}
               trailing={w.workouts ? <span className="font-number text-ui-sm">{formatHours(w.minutes)}</span> : undefined}

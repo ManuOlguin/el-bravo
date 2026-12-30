@@ -51,7 +51,8 @@ export function PersonProfile({
 }: {
   profile: PublicProfile;
   stats: ProfileStats;
-  badges: UserBadgeView[];
+  /** Solo las que ganó, y cuántas hay. */
+  badges: { badges: UserBadgeView[]; total: number };
   routines: RoutineSummary[];
   mutual: MutualFollowers;
   seasons: SeasonTogether[];
@@ -94,7 +95,7 @@ export function PersonProfile({
         <GapCard key={`${s.groupId}-${s.seasonName}`} season={s} />
       ))}
 
-      {badges.some((b) => b.level > 0) ? <BadgesModule badges={badges} own={false} tz={tz} /> : null}
+      <BadgesModule badges={badges.badges} total={badges.total} own={false} tz={tz} allHref={`/u/${user.id}/badges`} />
 
       <AwardsWon awards={awards} />
 

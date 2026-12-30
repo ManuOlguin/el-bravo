@@ -1,6 +1,7 @@
 "use client";
-import { Button, Card, IconButton } from "@/src/components/ui";
+import { Button, Card, IconButton, cn } from "@/src/components/ui";
 import { ExerciseNameButton } from "@/src/features/exercises";
+import { holdClass, sortAnchor, useHold, type SortControls } from "@/src/features/workout/sort";
 import type { ExerciseDraft } from "@/src/features/workout/state";
 import { restHeader, sharedRest, type EditorAction } from "./editor";
 import type { EditorSheet } from "./EditorSheets";
@@ -12,18 +13,21 @@ export function RoutineExerciseCard({
   isNew,
   dispatch,
   onSheet,
+  sort,
 }: {
   exercise: ExerciseDraft;
   /** Importado y todavía sin crear: no tiene ficha que mostrar. */
   isNew: boolean;
   dispatch: React.Dispatch<EditorAction>;
   onSheet(sheet: EditorSheet): void;
+  sort?: SortControls;
 }) {
   const { name } = e.exercise;
+  const hold = useHold(sort?.hold);
   return (
     <Card as="section">
       <div className="flex items-center gap-2">
-        <div className="min-w-0 flex-1">
+        <div {...hold} {...sortAnchor} className={cn("min-w-0 flex-1", holdClass)}>
           <h3 className="font-title text-[min(1.125rem,7vw)] leading-tight break-words">{isNew ? name : <ExerciseNameButton exerciseId={e.exercise.id} name={name} />}</h3>
           <p className="text-ui-xs text-on-tone">
             {restHeader(sharedRest(e))}

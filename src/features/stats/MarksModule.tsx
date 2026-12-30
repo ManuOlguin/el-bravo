@@ -40,8 +40,8 @@ function Steps({ mark }: { mark: Mark }) {
   );
 }
 
-/** "¿Estás más fuerte?": de cuánto a cuánto. Es de siempre: no mira el período. */
-export function MarksModule({ marks }: { marks: Mark[] }) {
+/** "¿Estás más fuerte?": de cuánto a cuánto. `period`: las marcas son solo de las fechas elegidas; si no, de siempre. */
+export function MarksModule({ marks, period = false }: { marks: Mark[]; period?: boolean }) {
   const [view, setView] = useState<"all" | Mark | null>(null);
   const [fromAll, setFromAll] = useState(false);
   const trend = marksTrend(marks);
@@ -73,7 +73,11 @@ export function MarksModule({ marks }: { marks: Mark[] }) {
       }
     >
       {trend === "none" ? (
-        <EmptyState pose="lift" title="Todavía es pronto" description="Cuando repitas una actividad, acá ves cuánto cambiaste desde la primera vez." />
+        period ? (
+          <p className="px-1 text-ui-sm text-fg-muted">En este período no repetiste ninguna actividad.</p>
+        ) : (
+          <EmptyState pose="lift" title="Todavía es pronto" description="Cuando repitas una actividad, acá ves cuánto cambiaste desde la primera vez." />
+        )
       ) : (
         <Card tone="green" title={MARKS_TITLE[trend]}>
           <ul className="mt-2 grid gap-2">
@@ -101,11 +105,11 @@ export function MarksModule({ marks }: { marks: Mark[] }) {
           <p className="mt-1.5 text-ui-xs text-on-tone">Tus marcas no suman puntos.</p>
         </Card>
       )}
-      <Sheet open={view !== null} onClose={() => setView(null)} title={one ? one.name : "Todas tus marcas"}>
+      <Sheet open={view !== null} onClose={() => setView(null)} title={one ? one.name : period ? "Tus marcas del período" : "Todas tus marcas"}>
         {one ? (
           <>
             <p className="text-ui-sm text-fg-muted">
-              Tu mejor: <b className="text-fg">{withUnit(one.to, one)}</b>, el {shortDate(one.date)}
+              {period ? "Lo mejor del período" : "Tu mejor"}: <b className="text-fg">{withUnit(one.to, one)}</b>, el {shortDate(one.date)}
             </p>
             <Steps mark={one} />
             {fromAll ? (

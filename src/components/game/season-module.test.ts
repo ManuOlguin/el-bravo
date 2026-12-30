@@ -42,12 +42,34 @@ describe("SeasonModule", () => {
     expect(out).not.toContain("<button");
     expect(html(h(SeasonModule, { ...live, standing: null }))).toContain("Todavía no competís");
   });
-  it("por empezar: fecha, cuánto falta y botón", () => {
-    const upcoming = { state: "upcoming", season: "Otoño 27", dates: "11 ene al 28 mar", startsIn: "Empieza en 15 días", startDate: "11 ene", href: "/group/g1" } as const;
-    const out = html(h(SeasonModule, { ...upcoming, joined: false, action }));
-    expect(out).toContain("Empieza en 15 días");
-    expect(out).toContain("Sumarme a la temporada");
-    expect(nested(out)).toBe(false);
-    expect(html(h(SeasonModule, { ...upcoming, joined: true }))).toContain("Arranca el 11 ene. Ya estás adentro.");
+  describe("por empezar", () => {
+    const upcoming = { state: "upcoming", season: "Otoño 27", days: 12, detail: "11 ene al 28 mar" } as const;
+    const words = (out: string) => out.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+
+    it("la cuenta regresiva se lee de corrido y no dice la fecha de otra forma", () => {
+      const out = html(h(SeasonModule, upcoming));
+      expect(words(out)).toBe("12 días para Otoño 27 11 ene al 28 mar");
+      expect(out).toContain('aria-label="Otoño 27"');
+      expect(out).toContain("<svg");
+      expect(out).not.toContain("<a ");
+    });
+    it("con `href` el link es la frase entera; el botón queda afuera de la tarjeta", () => {
+      const out = html(h(SeasonModule, { ...upcoming, href: "/group/g1", action }));
+      expect(words(out.match(/<a [^>]*href="\/group\/g1"[^>]*>([\s\S]*?)<\/a>/)![1])).toBe("12 días para Otoño 27");
+      expect(out).toContain("Sumarme a la temporada");
+      expect(nested(out)).toBe(false);
+    });
+    it("un nombre largo o tres cifras cambian la forma, no el texto", () => {
+      expect(html(h(SeasonModule, upcoming))).not.toContain("data-long");
+      expect(html(h(SeasonModule, { ...upcoming, season: "Temporada de pretemporada y otoño" }))).toContain("data-long");
+      expect(html(h(SeasonModule, { ...upcoming, days: 120 }))).toContain("data-digits=\"3\"");
+    });
+    it("`small`: debajo de otra temporada va sin muñeco ni número gigante", () => {
+      const out = html(h(SeasonModule, { ...upcoming, small: true, action }));
+      expect(words(out)).toContain("12 días para Otoño 27");
+      expect(out).not.toContain("<svg");
+      expect(out).not.toContain("game-countdown-number");
+      expect(out).toContain("Sumarme a la temporada");
+    });
   });
 });

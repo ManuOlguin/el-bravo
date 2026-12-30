@@ -55,7 +55,7 @@
   --color-success: #7cc76b;
   --color-warning: #ff9b42;
 
-  /* Oro, plata y bronce: solo puestos y premios. */
+  /* Oro, plata y bronce: puestos, premios y el rango de una insignia. Platino, solo el rango más alto. */
   --color-gold: #ffd257;
   --color-gold-edge: #d99c1c;
   --color-silver: #dde4ea;
@@ -63,6 +63,9 @@
   --color-bronze: #eda06c;
   --color-bronze-edge: #b3622e;
   --color-on-medal: #33210a;
+  --color-platinum: #bfeee4;
+  --color-platinum-edge: #4fa596;
+  --color-on-platinum: #0d2b27;
 
   /* Los cambia cada módulo (utilidades `tone-*`): texto de apoyo, texto de error y borde de lo que se recorta contra el fondo. */
   --color-on-tone: var(--color-fg-muted);

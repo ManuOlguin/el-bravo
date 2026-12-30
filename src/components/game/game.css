@@ -195,6 +195,27 @@
 
 /* ── Temporada y premios ── */
 .game-season-low.game-season-low { background: var(--color-blue-low); }
+/* La cuenta regresiva. El muñeco va parado en el borde, al lado del texto; con un nombre largo o letra grande sube
+   al lado del número y el texto se queda con todo el ancho. Las letras frenan antes de partir una palabra. */
+.game-countdown { container-type: inline-size; overflow: hidden; }
+.game-countdown-body { padding-right: 88px; }
+.game-countdown-number { display: block; font-size: 96px; line-height: 0.86; }
+.game-countdown-body[data-digits="3"] .game-countdown-number { font-size: 80px; }
+.game-countdown-body[data-digits="word"] .game-countdown-number { font-size: 68px; }
+.game-countdown-text { font-size: min(var(--text-ui-md), 11cqi); line-height: 1.2; }
+.game-countdown-detail { font-size: min(var(--text-ui-sm), 10cqi); line-height: 1.35; }
+.game-countdown-figure { position: absolute; z-index: -1; right: -4px; bottom: -14px; }
+.game-countdown-body[data-long] { padding-right: 0; }
+.game-countdown-body[data-long] .game-countdown-number { min-height: 88px; }
+.game-countdown-body[data-long] .game-countdown-figure { top: 6px; bottom: auto; right: 6px; }
+.game-countdown-body[data-long] .game-countdown-figure svg { width: 76px; height: 95px; }
+@container (max-width: 15.5rem) {
+  .game-countdown-body { padding-right: 0; }
+  .game-countdown-number { min-height: 88px; }
+  .game-countdown-figure { top: 6px; bottom: auto; right: 6px; }
+  .game-countdown-figure svg { width: 76px; height: 95px; }
+}
+.game-countdown-row, .game-countdown-row > a { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; }
 .game-award { --medal-face: var(--color-gold); --medal-edge: var(--color-gold-edge); position: relative; display: grid; place-items: center; flex-shrink: 0; width: 60px; height: 60px; color: var(--color-on-medal); }
 .game-award[data-honor] { --medal-face: var(--color-surface-3); --medal-edge: color-mix(in srgb, var(--color-surface-3) 75%, var(--color-outline)); }
 

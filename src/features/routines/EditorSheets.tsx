@@ -14,6 +14,8 @@ type Props = {
   sheet: EditorSheet | null;
   onSheet(sheet: EditorSheet | null): void;
   onReplace(exerciseKey: string): void;
+  /** Abre la lista para ordenar, con este marcado. Sin él hay un solo ejercicio. */
+  onSort?(exerciseKey: string): void;
   dispatch: React.Dispatch<EditorAction>;
 };
 
@@ -25,18 +27,17 @@ const titleOf = (e: ExerciseDraft, sheet: EditorSheet) => {
 };
 
 /** Las hojas del editor. Es siempre la misma `Sheet`: pasar del menú al descanso cambia lo de adentro y no suma otra entrada al historial. */
-export function EditorSheets({ draft, sheet, onSheet, onReplace, dispatch }: Props) {
-  const index = draft.exercises.findIndex((x) => x.key === sheet?.key);
-  const e = draft.exercises[index];
+export function EditorSheets({ draft, sheet, onSheet, onReplace, onSort, dispatch }: Props) {
+  const e = draft.exercises.find((x) => x.key === sheet?.key);
   const open = !!sheet && !!e;
   return (
     <Sheet open={open} onClose={() => onSheet(null)} title={open ? titleOf(e, sheet) : "Ejercicio"}>
-      {open ? <Content {...{ draft, sheet, onSheet, onReplace, dispatch, e, index }} /> : null}
+      {open ? <Content {...{ draft, sheet, onSheet, onReplace, onSort, dispatch, e }} /> : null}
     </Sheet>
   );
 }
 
-function Content({ draft, sheet, onSheet, onReplace, dispatch, e, index }: Props & { sheet: EditorSheet; e: ExerciseDraft; index: number }) {
+function Content({ draft, sheet, onSheet, onReplace, onSort, dispatch, e }: Props & { sheet: EditorSheet; e: ExerciseDraft }) {
   const close = () => onSheet(null);
   const removed = (message: string, action: WorkoutAction) => {
     const undo = undoRemoval(draft, action);
@@ -109,10 +110,6 @@ function Content({ draft, sheet, onSheet, onReplace, dispatch, e, index }: Props
     );
   }
 
-  const move = (dir: -1 | 1) => {
-    dispatch({ type: "moveExercise", key: e.key, dir });
-    close();
-  };
   return (
     <div className="-mx-3">
       <SheetOption detail={rest === "varies" ? "Varía por serie" : restHeader(rest).replace("Descanso ", "")} onClick={() => onSheet({ type: "rest", key: e.key })}>
@@ -121,8 +118,16 @@ function Content({ draft, sheet, onSheet, onReplace, dispatch, e, index }: Props
       <SheetOption detail={e.notes.trim() || undefined} onClick={() => onSheet({ type: "note", key: e.key })}>
         Nota fija
       </SheetOption>
-      {index > 0 ? <SheetOption onClick={() => move(-1)}>Subir</SheetOption> : null}
-      {index < draft.exercises.length - 1 ? <SheetOption onClick={() => move(1)}>Bajar</SheetOption> : null}
+      {onSort ? (
+        <SheetOption
+          onClick={() => {
+            close();
+            onSort(e.key);
+          }}
+        >
+          Ordenar
+        </SheetOption>
+      ) : null}
       {isPendingExerciseId(e.exercise.id) ? null : <SheetOption onClick={() => onSheet({ type: "info", key: e.key })}>Cómo se hace</SheetOption>}
       <SheetOption
         onClick={() => {

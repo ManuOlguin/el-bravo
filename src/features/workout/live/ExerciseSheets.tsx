@@ -27,27 +27,24 @@ function NoteForm({ initial, onSave }: { initial: string; onSave(note: string): 
 /** El menú "⋯" de un ejercicio en vivo y las hojas a las que lleva. */
 export function ExerciseSheets({
   exercise,
-  first,
-  last,
   notesLog,
   sheet,
   onSheet,
   onNote,
   onRest,
-  onMove,
+  onSort,
   onReplace,
   onRemove,
   className,
 }: {
   exercise: ExerciseDraft;
-  first: boolean;
-  last: boolean;
   notesLog: NoteEntry[];
   sheet: ExerciseSheet | null;
   onSheet(sheet: ExerciseSheet | null): void;
   onNote(note: string): void;
   onRest(seconds: number): void;
-  onMove(dir: -1 | 1): void;
+  /** Sin él hay un solo ejercicio. */
+  onSort?(): void;
   onReplace(): void;
   onRemove(): void;
   className?: string;
@@ -65,8 +62,7 @@ export function ExerciseSheets({
       onSelect: () => onSheet("notes"),
     },
     { id: "rest", label: "Cambiar el descanso", detail: restSummary(exercise.restSeconds, "live"), onSelect: () => onSheet("rest") },
-    ...(first ? [] : [{ id: "up", label: "Subir", onSelect: () => onMove(-1) }]),
-    ...(last ? [] : [{ id: "down", label: "Bajar", onSelect: () => onMove(1) }]),
+    ...(onSort ? [{ id: "sort", label: "Ordenar", onSelect: onSort }] : []),
     { id: "replace", label: "Cambiar ejercicio", onSelect: onReplace },
     // Sin series hechas se quita y se puede deshacer; con series hechas, primero se pregunta.
     { id: "remove", label: "Quitar", danger: true, onSelect: () => (done > 0 ? onSheet("remove") : onRemove()) },
