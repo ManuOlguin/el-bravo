@@ -64,14 +64,15 @@ export default async function HomePage() {
       <h1 className="sr-only">Inicio</h1>
       <PublishedNotice seasons={seasons.published} />
 
+      {/* Los pasos van arriba de las rutinas, no en su lugar: sin ese bloque no hay cómo llegar a Rutinas. */}
+      {isNew ? <FirstSteps groupName={seasons.firstGroup?.name ?? null} hasRoutine={routines.all.length > 0} /> : null}
       {routines.all.length > 0 ? (
         <RoutinesSection all={routines.all} top={routines.top} workoutsToday={routines.workoutsToday} friendsToday={friendsToday} today={today} />
-      ) : isNew ? null : categories[0] && !categories[0].usesExercises ? (
+      ) : !isNew && categories[0] && !categories[0].usesExercises ? (
         <WhatDidYouDo categories={categories.slice(0, 2)} />
       ) : (
         <NoRoutines />
       )}
-      {isNew ? <FirstSteps groupName={seasons.firstGroup?.name ?? null} hasRoutine={routines.all.length > 0} /> : null}
 
       <PushPromptCard vapidPublicKey={isPushEnabled() ? (process.env.VAPID_PUBLIC_KEY ?? null) : null} />
       <WeekSection week={week} />

@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { creds, elsewhere, logQuickWorkout, signInOnce, user } from "./fixtures/helpers";
 
 test.describe("con grupo y temporada", () => {
@@ -278,6 +278,9 @@ test.describe("grupo sin temporada", () => {
   });
 });
 
+/** Los bloques de Inicio, en el orden en que se leen. */
+const sectionOrder = (page: Page) => page.locator("main section[aria-label]").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
+
 test.describe("cuenta nueva", () => {
   signInOnce("juli");
 
@@ -291,6 +294,10 @@ test.describe("cuenta nueva", () => {
       await expect(steps.filter({ hasText: "Creá una rutina" })).toContainText("Hecho");
       await expect(steps.filter({ hasText: "Registrá tu primer entrenamiento" })).not.toContainText("Hecho");
       await expect(page.locator("main").getByRole("link", { name: "Registrar uno que ya hice" })).toHaveCount(1);
+      // Los pasos van arriba de las rutinas, no en su lugar.
+      const order = await sectionOrder(page);
+      expect(order.indexOf("Arrancá en 3 pasos")).toBeGreaterThanOrEqual(0);
+      expect(order.indexOf("Arrancá en 3 pasos")).toBeLessThan(order.indexOf("Tus rutinas"));
     } finally {
       await elsewhere("DELETE FROM Routine WHERE id = 'e2e-pasos'", []);
     }
@@ -299,6 +306,14 @@ test.describe("cuenta nueva", () => {
   test("cuenta nueva: primeros pasos; y dos entrenamientos el mismo día son un día", async ({ page }) => {
     await page.goto("/home");
     await expect(page.getByRole("heading", { name: "Arrancá en 3 pasos" })).toBeVisible();
+    // Sin rutinas, el bloque de rutinas igual está, debajo de los pasos, con la entrada a la pantalla de Rutinas.
+    const routines = page.getByRole("region", { name: "Tus rutinas" });
+    await expect(routines.getByRole("link", { name: "Ir a Rutinas" })).toHaveAttribute("href", "/routines");
+    await expect(routines.getByRole("link", { name: "Crear una" })).toBeVisible();
+    const order = await sectionOrder(page);
+    expect(order.indexOf("Arrancá en 3 pasos")).toBeGreaterThanOrEqual(0);
+    expect(order.indexOf("Arrancá en 3 pasos")).toBeLessThan(order.indexOf("Tus rutinas"));
+    await expect(page.locator("main").getByRole("link", { name: "Registrar uno que ya hice" })).toHaveCount(1);
     await expect(page.getByText("Con 3 días cumplís la semana")).toBeVisible();
     await expect(page.getByText("Competí con tus amigos", { exact: true })).toBeVisible();
     await expect(page.getByText("Seguí a alguien")).toBeVisible();
