@@ -119,6 +119,7 @@ export async function getWorkoutDetail(activityId: string) {
           id: true,
           notes: true,
           routineExerciseId: true,
+          supersetGroup: true,
           exercise: { select: exerciseSummarySelect },
           sets: {
             orderBy: { position: "asc" },
@@ -137,6 +138,7 @@ export async function getWorkoutDetail(activityId: string) {
     exercises: a.exercises.map((e) => ({
       id: e.id,
       notes: e.notes,
+      supersetGroup: e.supersetGroup,
       exercise: toExerciseSummary(e.exercise),
       sets: e.sets.map((s) => ({ ...s, drops: parseDrops(s.drops) })),
     })),

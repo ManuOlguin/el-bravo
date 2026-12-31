@@ -8,6 +8,7 @@ import type { RoutineForEditor, RoutineInput } from "@/src/schemas/routine";
 import type { ActivityInput } from "@/src/schemas/workout";
 import { formatKg, formatSeconds, KIND_LABEL, setLabels, setText } from "./format";
 import type { SetKind, WorkoutDraft } from "./state";
+import { ownRest } from "./superset";
 
 export type DoneExercise = ActivityInput["exercises"][number] & { exerciseName: string };
 
@@ -104,7 +105,7 @@ export function mergeWorkoutIntoRoutine(routine: RoutineForEditor, done: DoneExe
   const { byPlan, added } = pairExercises(routine.exercises, done);
 
   const exercises = routine.exercises.map<InputExercise>((p) => {
-    const base: InputExercise = { id: p.id, exerciseId: p.exercise.id, notes: p.notes, restSeconds: p.restSeconds, sets: p.sets.map(keepSet) };
+    const base: InputExercise = { id: p.id, exerciseId: p.exercise.id, superset: p.superset, notes: p.notes, restSeconds: p.restSeconds, sets: p.sets.map(keepSet) };
     const d = byPlan.get(p);
     if (!d) return base;
     const exercise = p.exercise.name;
@@ -166,10 +167,13 @@ export function mergeWorkoutIntoRoutine(routine: RoutineForEditor, done: DoneExe
 
 /** La rutina que queda de un entrenamiento sin rutina: lo mismo que se hizo. Si las series descansaron distinto, cada una lleva el suyo. */
 export function routineFromWorkout(name: string, done: Done[]): RoutineInput {
+  // El entrenamiento no guarda el descanso de cada superserie: queda el de su último ejercicio.
+  const restOf = new Map(done.flatMap((d) => (d.supersetGroup ? [[d.supersetGroup, ownRest({ restSeconds: null, sets: d.sets })] as const] : [])));
   return {
     name,
     exercises: done.map((d) => {
-      const e = newExercise(d);
+      const superset = d.supersetGroup ? { group: d.supersetGroup, restSeconds: restOf.get(d.supersetGroup)! } : undefined;
+      const e = { ...newExercise(d), ...(superset ? { superset } : {}) };
       return e.restSeconds === null ? { ...e, sets: e.sets.map((s, i) => ({ ...s, restSeconds: d.sets[i].restSeconds })) } : e;
     }),
   };

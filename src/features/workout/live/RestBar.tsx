@@ -103,11 +103,14 @@ export function RestBar({
   timer,
   onChange,
   lastSet,
+  upNext,
 }: {
   timer: RestTimerState | null;
   onChange(next: RestTimerState | null): void;
   /** Cuántas series se hicieron, si ya están todas. */
   lastSet: number | null;
+  /** Qué viene después de este descanso. Con el teclado abierto no entra. */
+  upNext?: React.ReactNode;
 }) {
   // Preferencia guardada (en el servidor: prendido) + lo que se toque en esta pantalla.
   const storedSound = useSyncExternalStore(subscribeNothing, isRestSoundOn, () => true);
@@ -174,31 +177,34 @@ export function RestBar({
   const side = "relative min-h-[60px] w-[60px] shrink-0 text-ui-sm font-bold min-[360px]:w-[68px]";
 
   return (
-    // Con la letra grande, "Saltar" baja de renglón y el descanso queda a todo el ancho.
-    <div className="flex flex-wrap items-stretch gap-1.5">
-      <div role="timer" aria-label="Descanso" className="relative flex min-h-[68px] min-w-[min(100%,13rem)] flex-1 items-center overflow-hidden rounded-[20px] bg-well py-1">
-        <span
-          aria-hidden="true"
-          className="absolute inset-y-0 left-0 bg-green/45 transition-[width] duration-1000 ease-linear"
-          style={{ width: `${timer.totalS > 0 ? Math.min(100, (left / timer.totalS) * 100) : 0}%` }}
-        />
-        <button type="button" aria-label="Quince segundos menos" className={side} onClick={() => move(-15)}>
-          −15
-        </button>
-        <button type="button" aria-label="Sonido al terminar el descanso" aria-pressed={sound} onClick={toggleSound} className="relative flex min-h-[60px] flex-1 flex-col items-center justify-center">
-          <span className="flex items-center gap-1 text-ui-xs">
-            Descanso
-            <Icon name={sound ? "bell" : "bell-off"} size={18} />
-          </span>
-          <span className="font-number text-ui-xl whitespace-nowrap tabular-nums">{formatClock(left)}</span>
-        </button>
-        <button type="button" aria-label="Quince segundos más" className={side} onClick={() => move(15)}>
-          +15
-        </button>
+    <>
+      {upNext}
+      {/* Con la letra grande, "Saltar" baja de renglón y el descanso queda a todo el ancho. */}
+      <div className="flex flex-wrap items-stretch gap-1.5">
+        <div role="timer" aria-label="Descanso" className="relative flex min-h-[68px] min-w-[min(100%,13rem)] flex-1 items-center overflow-hidden rounded-[20px] bg-well py-1">
+          <span
+            aria-hidden="true"
+            className="absolute inset-y-0 left-0 bg-green/45 transition-[width] duration-1000 ease-linear"
+            style={{ width: `${timer.totalS > 0 ? Math.min(100, (left / timer.totalS) * 100) : 0}%` }}
+          />
+          <button type="button" aria-label="Quince segundos menos" className={side} onClick={() => move(-15)}>
+            −15
+          </button>
+          <button type="button" aria-label="Sonido al terminar el descanso" aria-pressed={sound} onClick={toggleSound} className="relative flex min-h-[60px] flex-1 flex-col items-center justify-center">
+            <span className="flex items-center gap-1 text-ui-xs">
+              Descanso
+              <Icon name={sound ? "bell" : "bell-off"} size={18} />
+            </span>
+            <span className="font-number text-ui-xl whitespace-nowrap tabular-nums">{formatClock(left)}</span>
+          </button>
+          <button type="button" aria-label="Quince segundos más" className={side} onClick={() => move(15)}>
+            +15
+          </button>
+        </div>
+        <Button variant="plain" className="min-w-13 rounded-[20px] bg-well px-2 hover:bg-well active:bg-surface-3" onClick={skip}>
+          Saltar
+        </Button>
       </div>
-      <Button variant="plain" className="min-w-13 rounded-[20px] bg-well px-2 hover:bg-well active:bg-surface-3" onClick={skip}>
-        Saltar
-      </Button>
-    </div>
+    </>
   );
 }

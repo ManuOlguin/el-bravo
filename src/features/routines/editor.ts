@@ -1,6 +1,7 @@
 /** Reglas del editor de rutinas (puras, es-AR). */
 import type { RoutineVisibility } from "@/src/schemas/routine";
 import { REST_PRESETS, setLabels } from "@/src/features/workout/format";
+import { membersAt, supersetNumbers } from "@/src/features/workout/superset";
 import { DEFAULT_REST_SECONDS, workoutReducer, type SetKind, type WorkoutAction, type WorkoutDraft } from "@/src/features/workout/state";
 
 export type EditorAction = WorkoutAction | { type: "setRest"; key: string; seconds: number };
@@ -13,6 +14,8 @@ export function editorReducer(s: WorkoutDraft, a: EditorAction): WorkoutDraft {
       return s.exercises.some((e) => e.key === a.key && e.exercise.id === a.exercise.id) ? s : workoutReducer(s, a);
     // El descanso propio de una serie gana al entrenar: si quedara, elegir uno para el ejercicio no cambiaría nada.
     case "setRest":
+      // En una superserie el descanso es uno solo.
+      if (membersAt(s.exercises, s.exercises.findIndex((e) => e.key === a.key))) return workoutReducer(s, { type: "setSupersetRest", key: a.key, seconds: a.seconds });
       if (s.exercises.some((e) => e.key === a.key && sharedRest(e) === a.seconds)) return s;
       return {
         ...s,
@@ -27,11 +30,13 @@ export function editorReducer(s: WorkoutDraft, a: EditorAction): WorkoutDraft {
 
 /** Lo que se guarda, sin claves internas: si dos fotos son iguales, no hay cambios que perder. */
 export function editorSnapshot(draft: WorkoutDraft, visibility: RoutineVisibility): string {
+  const groups = supersetNumbers(draft.exercises);
   return JSON.stringify([
     draft.routineName.trim(),
     draft.notes.trim(),
     visibility,
-    draft.exercises.map((e) => [
+    draft.exercises.map((e, i) => [
+      groups[i] === null ? null : [groups[i], e.superset?.restSeconds],
       e.routineExerciseId ?? null,
       e.exercise.id,
       e.restSeconds,

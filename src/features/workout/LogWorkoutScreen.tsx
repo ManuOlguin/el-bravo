@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { BottomSlot } from "@/src/components/shell/BottomStack";
 import { Button, Card, Field, InlineNotice, PageHeader, Sheet, Textarea, toast } from "@/src/components/ui";
 import { ExercisePicker, type ExerciseSummary } from "@/src/features/exercises";
@@ -22,6 +22,8 @@ import { WhenFields } from "./log/WhenFields";
 import { useSort } from "./sort";
 import { WorkoutDraftError, defaultStart, draftFromActivity, isEmptySet, newDraft, toActivityInput, workoutReducer, type WorkoutAction, type WorkoutDraft } from "./state";
 import { SubmitWorkoutScreen } from "./SubmitWorkoutScreen";
+import { joinedToNext } from "./superset";
+import { SupersetTag } from "./SupersetTag";
 import type { CategoryOption, RoutineOption } from "./types";
 import { undoRemoval } from "./undo";
 import { draftKey, isDraftDirty, logDraftId, useDraftPersistence } from "./useDraftPersistence";
@@ -256,17 +258,19 @@ export function LogWorkoutScreen({
                 {errors.exercises[0]}
               </p>
             )}
-            {draft.exercises.map((ex) => (
-              <LogExercise
-                key={ex.key}
-                exercise={ex}
-                errorIndex={sent.indexOf(ex)}
-                errors={errors}
-                previous={previous[ex.exercise.id]}
-                dispatch={dispatch}
-                undoable={undoable}
-                sort={sortOf(ex.key)}
-              />
+            {draft.exercises.map((ex, i) => (
+              <Fragment key={ex.key}>
+                <LogExercise
+                  exercise={ex}
+                  errorIndex={sent.indexOf(ex)}
+                  errors={errors}
+                  previous={previous[ex.exercise.id]}
+                  dispatch={dispatch}
+                  undoable={undoable}
+                  sort={sortOf(ex.key)}
+                />
+                {joinedToNext(draft.exercises, i) ? <SupersetTag /> : null}
+              </Fragment>
             ))}
             <Button variant="secondary" fullWidth icon="plus" onClick={openLoad}>
               Cargar más ejercicios

@@ -10,9 +10,11 @@ import { awardBadges } from "@/src/server/badges/award";
 import { copyRoutineName, planExerciseCopies } from "./copy-plan";
 import { routineMuscles } from "./muscles";
 import { buildVisibleNameIndex } from "@/src/server/exercises/name-index";
+import { DEFAULT_REST } from "@/src/features/workout/rest-timer";
 import { slugify } from "@/prisma/seed/slugify";
 import { normalize } from "@/src/features/exercises/search";
 import { isPendingExerciseId, PENDING_PREFIX } from "@/src/features/routines-share/match";
+import { supersetNumbers } from "@/src/features/workout/superset";
 import { GROUP_KEYS, type ExerciseSummary } from "@/src/features/exercises/types";
 import {
   routineInputSchema,
@@ -165,6 +167,7 @@ type KeptIds = Map<string, { exerciseId: string; setIds: Set<string> }>;
  * y solo si el ejercicio no cambió; sin `kept` (crear, copiar) todos los ids son nuevos.
  */
 async function writeExercises(tx: Tx, routineId: string, input: RoutineInput, kept: KeptIds = new Map()) {
+  const groups = supersetNumbers(input.exercises);
   for (const [position, e] of input.exercises.entries()) {
     const prior = e.id ? kept.get(e.id) : undefined;
     const same = prior?.exerciseId === e.exerciseId ? prior : undefined;
@@ -176,6 +179,8 @@ async function writeExercises(tx: Tx, routineId: string, input: RoutineInput, ke
         exerciseId: e.exerciseId,
         position,
         restSeconds: e.restSeconds,
+        supersetGroup: groups[position],
+        supersetRestSeconds: groups[position] === null ? null : e.superset!.restSeconds,
         notes: e.notes ?? null,
         sets: {
           create: e.sets.map((s, i) => ({
@@ -193,6 +198,9 @@ async function writeExercises(tx: Tx, routineId: string, input: RoutineInput, ke
     });
   }
 }
+
+const supersetFrom = (e: { supersetGroup: number | null; supersetRestSeconds: number | null }) =>
+  e.supersetGroup === null ? null : { group: e.supersetGroup, restSeconds: e.supersetRestSeconds ?? DEFAULT_REST };
 
 /** Crea una rutina ya validada dentro de una transacción abierta. */
 async function createInTx(tx: Tx, userId: string, parsed: RoutineInput): Promise<string> {
@@ -346,6 +354,7 @@ export async function copyRoutine(userId: string, routineId: string): Promise<{ 
         notes: src.notes,
         exercises: src.exercises.map((e) => ({
           exerciseId: idFor.get(e.exercise.id)!,
+          superset: supersetFrom(e),
           restSeconds: e.restSeconds,
           notes: e.notes,
           sets: e.sets.map((s) => ({
@@ -392,6 +401,7 @@ function toRoutineForEditor(r: RoutineEditorRow): RoutineForEditor {
     exercises: r.exercises.map((re) => ({
       id: re.id,
       exercise: toExerciseSummary(re.exercise),
+      superset: supersetFrom(re),
       restSeconds: re.restSeconds,
       notes: re.notes,
       sets: re.sets.map((s) => ({

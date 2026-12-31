@@ -3,7 +3,7 @@ import type { SetKind } from "@/src/features/workout/state";
 import type { Equipment, ExerciseSummary } from "@/src/features/exercises/types";
 
 export type ParsedSet = DropStep & { kind: SetKind; drops?: DropStep[] };
-export type ParsedExercise = { name: string; restSeconds: number | null; sets: ParsedSet[] };
+export type ParsedExercise = { name: string; restSeconds: number | null; sets: ParsedSet[]; /** Los seguidos con el mismo número van en superserie. */ supersetGroup?: number };
 export type ParsedRoutine = { name: string; notes: string | null; exercises: ParsedExercise[]; unparsedLines: string[] };
 
 /** Ejercicio que todavía no existe: se crea al guardar la rutina. */
@@ -19,5 +19,5 @@ export type NewExerciseDraft = {
 };
 
 export type ImportMatch = { kind: "found"; exercise: ExerciseSummary } | { kind: "new"; draft: NewExerciseDraft };
-export type ImportItem = { key: string; sourceName: string; match: ImportMatch; restSeconds: number | null; sets: ParsedSet[] };
+export type ImportItem = { key: string; sourceName: string; match: ImportMatch; restSeconds: number | null; sets: ParsedSet[]; supersetGroup?: number };
 export type ImportDraft = { name: string; notes: string | null; items: ImportItem[]; unparsedLines: string[] };

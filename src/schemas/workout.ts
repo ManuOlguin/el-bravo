@@ -40,6 +40,8 @@ export const setInputSchema = z
 
 export const exerciseEntryInputSchema = z.object({
   routineExerciseId: routineLink,
+  /** Los seguidos con el mismo número se hicieron en superserie. */
+  supersetGroup: z.number().int().min(1).max(1000).nullable().optional(),
   exerciseId: z.string().min(1, "Elegí un ejercicio"),
   notes: z.string().trim().max(500).optional().nullable(),
   sets: z.array(setInputSchema).min(1, "Agregá al menos una serie").max(30, "Máximo 30 series por ejercicio"),

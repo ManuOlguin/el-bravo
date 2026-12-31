@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useReducer, useRef, useState, useTransition } from "react";
+import { Fragment, useEffect, useReducer, useRef, useState, useTransition } from "react";
 import { BottomSlot } from "@/src/components/shell/BottomStack";
 import { Button, Card, Field, InlineNotice, Input, PageHeader, Segmented, Sheet, Textarea, toast } from "@/src/components/ui";
 import { ExercisePicker, pickedToast } from "@/src/features/exercises";
@@ -8,6 +8,8 @@ import { isPendingExerciseId, referencedPending } from "@/src/features/routines-
 import type { NewExerciseDraft } from "@/src/features/routines-share/types";
 import { draftFromRoutine, newDraft, toRoutineInput, WorkoutDraftError, type WorkoutAction } from "@/src/features/workout/state";
 import { useSort } from "@/src/features/workout/sort";
+import { cardSuperset } from "@/src/features/workout/superset";
+import { SupersetLink } from "@/src/features/workout/SupersetLink";
 import { undoRemoval } from "@/src/features/workout/undo";
 import { closeSheetThen, useBack, useLeaveGuard, useLeaveTo } from "@/src/lib/nav/back";
 import type { RoutineForEditor, RoutineVisibility } from "@/src/schemas/routine";
@@ -171,16 +173,19 @@ export function RoutineEditorScreen({ routine, initial, pendingExercises = [], o
 
       <section aria-label="Ejercicios" className="mt-3 grid grid-cols-1 gap-3">
         <h2 className="sr-only">Ejercicios</h2>
-        {draft.exercises.map((e) => (
-          <RoutineExerciseCard
-            key={e.key}
-            exercise={e}
-            isNew={isPendingExerciseId(e.exercise.id)}
-            dispatch={dispatch}
-            onSheet={setSheet}
-            undoable={undoable}
-            sort={sortOf(e.key)}
-          />
+        {draft.exercises.map((e, i) => (
+          <Fragment key={e.key}>
+            <RoutineExerciseCard
+              exercise={e}
+              supersetRest={cardSuperset(draft.exercises, i)?.shown}
+              isNew={isPendingExerciseId(e.exercise.id)}
+              dispatch={dispatch}
+              onSheet={setSheet}
+              undoable={undoable}
+              sort={sortOf(e.key)}
+            />
+            <SupersetLink exercises={draft.exercises} index={i} canJoin dispatch={dispatch} undoable={undoable} />
+          </Fragment>
         ))}
         <Button ref={addRef} variant="secondary" size="lg" fullWidth icon="plus" onClick={() => setPicker({ replace: null })}>
           Agregar ejercicios

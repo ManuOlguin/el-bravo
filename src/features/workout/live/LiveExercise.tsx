@@ -7,6 +7,7 @@ import { restSummary, setLabels, shortDate, type PreviousSetLike } from "../form
 import { holdClass, sortAnchor, useHold, type SortControls } from "../sort";
 import type { CompletionResult } from "../set-completion";
 import { altRows } from "../set-row-style";
+import { cardSuperset } from "../superset";
 import type { ExerciseDraft, WorkoutAction } from "../state";
 import type { NoteEntry } from "../types";
 import { ExerciseSheets, type ExerciseSheet } from "./ExerciseSheets";
@@ -15,6 +16,7 @@ import { LiveSetHeader, LiveSetRow } from "./LiveSetRow";
 /** Un ejercicio del entrenamiento en vivo: nombre, notas y sus series. Lo que ya estaba hecho al entrar va en un renglón. */
 export function LiveExercise({
   exercise: ex,
+  superset,
   routineName,
   today,
   previous,
@@ -29,6 +31,8 @@ export function LiveExercise({
   sort,
 }: {
   exercise: ExerciseDraft;
+  /** Si va en superserie: el descanso es uno solo, y lo muestra el último. */
+  superset?: ReturnType<typeof cardSuperset>;
   routineName: string;
   /** Fecha local del entrenamiento, para mostrar las de las notas. */
   today: string;
@@ -59,7 +63,7 @@ export function LiveExercise({
 
   if (collapsed)
     return (
-      <button type="button" {...hold} {...sortAnchor} aria-expanded={false} onClick={onExpand} className={cn("flex min-h-12 w-full items-center gap-3 rounded-2xl bg-surface-1 py-2 pr-4 pl-2.5 text-left", holdClass)}>
+      <button type="button" {...hold} {...sortAnchor} data-exercise aria-expanded={false} onClick={onExpand} className={cn("flex min-h-12 w-full items-center gap-3 rounded-2xl bg-surface-1 py-2 pr-4 pl-2.5 text-left", holdClass)}>
         <span aria-hidden="true" className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-primary text-on-primary">
           <Icon name="check" size={18} />
         </span>
@@ -69,12 +73,12 @@ export function LiveExercise({
     );
 
   return (
-    <section aria-label={name} className={cn("rounded-card px-2.5 pt-4 pb-3", isCurrent ? "bg-surface-2" : "bg-surface-1")}>
+    <section data-exercise aria-label={name} className={cn("rounded-card px-2.5 pt-4 pb-3", isCurrent ? "bg-surface-2" : "bg-surface-1")}>
       <div className="flex flex-wrap items-start justify-end">
         <div {...hold} {...sortAnchor} className={cn("mr-2 min-w-[min(100%,9rem)] flex-1", holdClass)}>
           <h2 className={cn("min-w-0 font-title break-words", isCurrent ? "text-ui-lg" : "text-ui-md")}>{isPendingExerciseId(id) ? name : <ExerciseNameButton exerciseId={id} name={name} />}</h2>
           <p className="mt-1 text-ui-xs text-fg-muted">
-            {done} de {ex.sets.length} · {restSummary(ex.restSeconds, "live")}
+            {done} de {ex.sets.length} · {restSummary(superset ? superset.shown : ex.restSeconds, "live")}
           </p>
         </div>
         <IconButton
@@ -86,11 +90,12 @@ export function LiveExercise({
         />
         <ExerciseSheets
           exercise={ex}
+          superset={superset}
           notesLog={notesLog}
           sheet={sheet}
           onSheet={setSheet}
           onNote={(notes) => dispatch({ type: "updateExercise", key: ex.key, patch: { notes: notes.trim() } })}
-          onRest={(restSeconds) => dispatch({ type: "updateExercise", key: ex.key, patch: { restSeconds } })}
+          onRest={(restSeconds) => dispatch(superset ? { type: "setSupersetRest", key: ex.key, seconds: restSeconds } : { type: "updateExercise", key: ex.key, patch: { restSeconds } })}
           onSort={sort?.open}
           onReplace={() => onReplace(ex.key)}
           onRemove={() => undoable({ type: "removeExercise", key: ex.key }, `Quitaste ${name}.`)}

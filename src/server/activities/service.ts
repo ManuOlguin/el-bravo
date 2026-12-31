@@ -5,6 +5,7 @@ import { parseDrops } from "@/src/lib/sets";
 import { zonedToUtc, localDateOf, localTimeOf } from "@/src/lib/time";
 import { AuthError } from "@/src/server/auth/errors";
 import { activityInputSchema, type ActivityInput } from "@/src/schemas/workout";
+import { supersetNumbers } from "@/src/features/workout/superset";
 import { resolveCustomCategoryName } from "./custom-name";
 import { runActivityEffects, type ActivitySnapshot, type ActivityEffects } from "./effects";
 
@@ -47,6 +48,7 @@ async function routineLinks(tx: Tx, routineId: string | null | undefined) {
 
 async function writeExercises(tx: Tx, activityId: string, { exercises, routineId }: Pick<ActivityInput, "exercises" | "routineId">) {
   const links = await routineLinks(tx, exercises.some((e) => e.routineExerciseId) ? routineId : null);
+  const groups = supersetNumbers(exercises.map((e) => ({ superset: e.supersetGroup ? { group: e.supersetGroup, restSeconds: 0 } : null })));
   for (const [position, ex] of exercises.entries()) {
     // Un enlace que no es de esta rutina, o de otro ejercicio, se guarda vacío: solo se pierde el historial de esa serie.
     const found = ex.routineExerciseId ? links.get(ex.routineExerciseId) : undefined;
@@ -56,6 +58,7 @@ async function writeExercises(tx: Tx, activityId: string, { exercises, routineId
         activityId,
         exerciseId: ex.exerciseId,
         position,
+        supersetGroup: groups[position],
         notes: ex.notes ?? null,
         routineExerciseId: link ? ex.routineExerciseId : null,
         sets: {
@@ -200,6 +203,7 @@ export async function getActivityForEdit(userId: string, activityId: string): Pr
     publicNote: a.publicNote,
     exercises: a.exercises.map((e) => ({
       exerciseId: e.exerciseId,
+      supersetGroup: e.supersetGroup,
       notes: e.notes,
       routineExerciseId: e.routineExerciseId,
       sets: e.sets.map((s) => ({

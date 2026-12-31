@@ -6,6 +6,7 @@
 import { MAX_DROPS, type DropStep } from "@/src/lib/sets";
 import type { RoutineForEditor } from "@/src/schemas/routine";
 import type { SetKind } from "@/src/features/workout/state";
+import { joinedToNext, supersetRestAt } from "@/src/features/workout/superset";
 import type { ParsedExercise, ParsedRoutine, ParsedSet } from "./types";
 
 const MAX_SETS = 30;
@@ -15,6 +16,8 @@ const SEPARATOR = String.raw`(?:\s[—–-]\s|:\s+)`;
 const EXERCISE_LINE = new RegExp(`^(.+?)\\s*${SEPARATOR}(.+)$`);
 const SEPARATOR_G = new RegExp(SEPARATOR, "g");
 const REST = /\s*·\s*desc(?:anso)?\.?\s*(\d+)\s*(?:s|seg|segundos|")?\s*$/i;
+/** Adelante de un ejercicio que va en superserie con el de arriba. */
+const JOINED = /^\+\s+/;
 const NUM = "(\\d+(?:[.,]\\d+)?)";
 
 const num = (v: string) => Number(v.replace(",", "."));
@@ -119,6 +122,8 @@ export function parseRoutineText(text: string): ParsedRoutine {
   let notes: string | null = null;
   const exercises: ParsedExercise[] = [];
   const unparsedLines: string[] = [];
+  // Si el primero también lo lleva, los "+" son viñetas de una lista.
+  let bullets = false;
   for (const [idx, line] of lines.entries()) {
     if (/^hecho con el bravo/i.test(line)) continue;
     const notesMatch = line.match(/^notas?:\s*(.+)$/i);
@@ -132,7 +137,12 @@ export function parseRoutineText(text: string): ParsedRoutine {
       continue;
     }
     const ex = parseExerciseLine(line);
-    if (ex) exercises.push(ex);
+    if (ex && exercises.length === 0) bullets = JOINED.test(line);
+    const above = exercises.at(-1);
+    if (ex && above && !bullets && JOINED.test(line)) {
+      above.supersetGroup ??= exercises.length;
+      exercises.push({ ...ex, name: ex.name.replace(JOINED, ""), supersetGroup: above.supersetGroup });
+    } else if (ex) exercises.push(ex);
     else if (!name && exercises.length === 0) name = stripDecoration(line).slice(0, 100);
     else unparsedLines.push(line);
   }
@@ -172,8 +182,12 @@ export function routineToText(r: RoutineForEditor, opts: { url?: string } = {}):
   const lines = [`🏋️ ${r.name}`];
   if (r.notes?.trim()) lines.push(`Notas: ${r.notes.trim().replace(/\s*\n\s*/g, " ")}`);
   lines.push("");
-  for (const e of r.exercises) {
-    lines.push(`${e.exercise.name} — ${setsText(e.sets)}${e.restSeconds ? ` · desc ${e.restSeconds}s` : ""}`);
+  for (const [i, e] of r.exercises.entries()) {
+    // En una superserie se descansa una sola vez, después del último.
+    const superset = supersetRestAt(r.exercises, i);
+    const joined = joinedToNext(r.exercises, i);
+    const rest = superset === null ? e.restSeconds || null : joined ? null : superset;
+    lines.push(`${i > 0 && joinedToNext(r.exercises, i - 1) ? "+ " : ""}${e.exercise.name} — ${setsText(e.sets)}${rest === null ? "" : ` · desc ${rest}s`}`);
   }
   lines.push("", opts.url ? `Hecho con El Bravo · ${opts.url}` : "Hecho con El Bravo");
   return lines.join("\n");

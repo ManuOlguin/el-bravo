@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useEffectEvent, useMemo, useReducer, useRef, useState } from "react";
+import { Fragment, useEffect, useEffectEvent, useMemo, useReducer, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, ConfirmDanger, EmptyState, cn, toast } from "@/src/components/ui";
 import { ExercisePicker, type ExerciseSummary } from "@/src/features/exercises";
@@ -14,6 +14,7 @@ import { LiveExercise } from "./live/LiveExercise";
 import { LiveHeader } from "./live/LiveHeader";
 import { PausedFoot } from "./live/PausedFoot";
 import { RestBar, useRestTimer } from "./live/RestBar";
+import { UpNext } from "./live/UpNext";
 import { RestPermission } from "./live/RestPermission";
 import { usePreviousSets } from "./live/usePreviousSets";
 import { discardTitle, discardedText, liveTitle } from "./live-copy";
@@ -22,10 +23,12 @@ import { liveHref } from "./live-draft";
 import { endMsFor, freshStart, isResumable, liveStatus, durationFor, minutesUntil, needsEndConfirmation, pausedMinutesUntil, type EndChoice, type LiveStatus } from "./live-session";
 import { isPaused, pausesOf } from "./pause";
 import { dropRest, primeRestAudio, restTimerKey } from "./rest-alerts";
-import { freezeRest, restFor, restLeft, thawRest } from "./rest-timer";
+import { freezeRest, restLeft, thawRest } from "./rest-timer";
 import { useSort } from "./sort";
 import { completeSet, type CompletionResult } from "./set-completion";
 import { WorkoutDraftError, defaultStart, draftFromRoutine, draftSummary, newDraft, workoutReducer, type ExerciseDraft, type WorkoutAction, type WorkoutDraft } from "./state";
+import { blocksOf, cardSuperset, isRoundRest, membersAt, nextToDo, restAfter, startedRest } from "./superset";
+import { SupersetLink } from "./SupersetLink";
 import { SubmitWorkoutScreen } from "./SubmitWorkoutScreen";
 import type { CategoryOption, NotesLog } from "./types";
 import { undoRemoval } from "./undo";
@@ -85,6 +88,12 @@ function useScrollLock() {
 
 const doneOf = (e: ExerciseDraft) => `${e.sets.filter((s) => s.completed).length} de ${e.sets.length}`;
 const allDone = (e: ExerciseDraft) => e.sets.length > 0 && e.sets.every((s) => s.completed);
+/** Los que entran plegados: ya hechos. Una superserie se pliega entera, cuando no le falta nada. */
+const doneKeys = (list: ExerciseDraft[]) =>
+  blocksOf(list)
+    .map(({ start, end }) => list.slice(start, end))
+    .filter((b) => b.every(allDone))
+    .flatMap((b) => b.map((e) => e.key));
 /** Cuántos ejercicios anteriores al que toca quedan a la vista al entrar. */
 const SHOWN_BEFORE = 2;
 
@@ -142,6 +151,7 @@ export function LiveWorkoutScreen({
   const [timer, setTimer] = useRestTimer(restTimerKey(key));
   const { clear, cancel } = useDraftPersistence(key, draft, ready && !saved);
   const list = useRef<HTMLElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
   // Al salir ya se escribió (o se borró) lo último, porque `useDraftPersistence` va antes: que el aviso no tarde un segundo en enterarse.
   useEffect(() => notifyLive, []);
 
@@ -159,7 +169,7 @@ export function LiveWorkoutScreen({
     if (stored && isResumable(stored.draft, nowMs, done)) {
       const resumed = startNow(stored.draft, nowMs, tz);
       dispatch({ type: "replace", draft: resumed });
-      setCollapsed(new Set(resumed.exercises.filter(allDone).map((e) => e.key)));
+      setCollapsed(new Set(doneKeys(resumed.exercises)));
       const st = liveStatus(resumed, nowMs);
       // En desarrollo el efecto corre dos veces: el pedido se consume en la primera y se recuerda.
       finishAsked.current = finishAsked.current || takeFinishRequest(liveId, nowMs);
@@ -231,7 +241,8 @@ export function LiveWorkoutScreen({
       setTimer(thawRest(timer, nowMs));
     }
   };
-  const nextSetKey = draft.exercises.flatMap((e) => e.sets).find((s) => !s.completed)?.key ?? null;
+  const next = nextToDo(draft.exercises);
+  const nextSetKey = next?.set.key ?? null;
   const exerciseIds = useMemo(() => draft.exercises.map((e) => e.exercise.id), [draft.exercises]);
   const previous = usePreviousSets(exerciseIds);
 
@@ -240,9 +251,26 @@ export function LiveWorkoutScreen({
   useEffect(() => {
     if (!ready || scrolled.current) return;
     scrolled.current = true;
-    const current = draft.exercises.findIndex((e) => e.sets.some((s) => !s.completed));
-    if (current > SHOWN_BEFORE) list.current?.children[current - SHOWN_BEFORE]?.scrollIntoView({ block: "start" });
+    const current = draft.exercises.findIndex((e) => e === nextToDo(draft.exercises)?.exercise);
+    if (current > SHOWN_BEFORE) list.current?.querySelectorAll("[data-exercise]")[current - SHOWN_BEFORE]?.scrollIntoView({ block: "start" });
   }, [ready, draft.exercises]);
+
+  // En una superserie la que sigue está en otra tarjeta: después de tildar, la trae a la vista. Solo ahí, y solo si no se
+  // ve: el resto del tiempo el scroll es de la persona, y tocar la pantalla lo frena.
+  const tickedIn = useRef<string | null>(null);
+  useEffect(() => {
+    const from = tickedIn.current;
+    tickedIn.current = null;
+    const to = nextToDo(draft.exercises);
+    if (!from || !to || to.exercise.key === from) return;
+    const row = list.current?.querySelector("[data-next]");
+    const box = scroller.current;
+    if (!row || !box) return;
+    const [r, b] = [row.getBoundingClientRect(), box.getBoundingClientRect()];
+    if (r.top >= b.top && r.bottom <= b.bottom) return;
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    row.scrollIntoView({ block: "center", behavior: calm ? "auto" : "smooth" });
+  }, [draft.exercises]);
 
   const onSetDone = (ex: ExerciseDraft, index: number): CompletionResult => {
     const set = ex.sets[index];
@@ -250,8 +278,8 @@ export function LiveWorkoutScreen({
     const toggle: WorkoutAction = { type: "toggleSetDone", exerciseKey: ex.key, setKey: set.key, nowMs };
     if (set.completed) {
       dispatch(toggle);
-      // El descanso en curso puede ser de otra serie: se corta solo si lo empezó esta.
-      if (timer?.id === set.completedAt) setTimer(null);
+      // El descanso en curso puede ser de otra serie: se corta solo si lo empezó esta, o su ronda.
+      if (timer && startedRest(draft.exercises, set.key, timer.id)) setTimer(null);
       return { ok: true, patch: {} };
     }
     const result = completeSet(ex, index, previous[ex.exercise.id]?.[index]);
@@ -261,9 +289,10 @@ export function LiveWorkoutScreen({
     if (started !== draft) dispatch({ type: "replace", draft: started });
     if (Object.keys(result.patch).length > 0) dispatch({ type: "updateSet", exerciseKey: ex.key, setKey: set.key, patch: result.patch });
     dispatch(toggle);
+    if (membersAt(draft.exercises, draft.exercises.indexOf(ex))) tickedIn.current = ex.key;
     // El reductor ya cerró la pausa en `nowMs`. El descanso nuevo reemplaza al que estaba frenado.
     if (paused) toast("Se reanudó el entrenamiento.");
-    const rest = summary.setsDone + 1 === summary.setsTotal ? 0 : restFor(set, ex);
+    const rest = summary.setsDone + 1 === summary.setsTotal ? 0 : restAfter(draft.exercises, set.key);
     if (rest > 0) {
       // Dentro del toque: habilita el audio para que los pitidos del fin puedan sonar.
       primeRestAudio();
@@ -357,27 +386,30 @@ export function LiveWorkoutScreen({
         onFinish={openFinish}
       />
 
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+      <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         <div className="mx-auto max-w-screen-sm px-3 pb-6">
           <section ref={list} aria-label="Ejercicios" className={cn("grid grid-cols-1 gap-2.5", paused && "opacity-45")}>
             {ready &&
-              draft.exercises.map((ex) => (
-                <LiveExercise
-                  key={ex.key}
-                  exercise={ex}
-                  routineName={title}
-                  today={draft.localDate}
-                  previous={previous[ex.exercise.id]}
-                  notesLog={(ex.routineExerciseId && notesLog?.[ex.routineExerciseId]) || []}
-                  nextSetKey={nextSetKey}
-                  collapsed={collapsed.has(ex.key)}
-                  onExpand={() => setCollapsed((c) => new Set([...c].filter((k) => k !== ex.key)))}
-                  dispatch={dispatch}
-                  onSetDone={onSetDone}
-                  onReplace={(k) => setPicker({ replace: k })}
-                  undoable={undoable}
-                  sort={sortOf(ex.key)}
-                />
+              draft.exercises.map((ex, i) => (
+                <Fragment key={ex.key}>
+                  <LiveExercise
+                    exercise={ex}
+                    superset={cardSuperset(draft.exercises, i)}
+                    routineName={title}
+                    today={draft.localDate}
+                    previous={previous[ex.exercise.id]}
+                    notesLog={(ex.routineExerciseId && notesLog?.[ex.routineExerciseId]) || []}
+                    nextSetKey={nextSetKey}
+                    collapsed={collapsed.has(ex.key)}
+                    onExpand={() => setCollapsed((c) => new Set([...c].filter((k) => k !== ex.key)))}
+                    dispatch={dispatch}
+                    onSetDone={onSetDone}
+                    onReplace={(k) => setPicker({ replace: k })}
+                    undoable={undoable}
+                    sort={sortOf(ex.key)}
+                  />
+                  <SupersetLink exercises={draft.exercises} index={i} folded={collapsed.has(ex.key) && collapsed.has(draft.exercises[i + 1]?.key)} dispatch={dispatch} undoable={undoable} />
+                </Fragment>
               ))}
           </section>
           {ready && draft.exercises.length === 0 ? (
@@ -398,7 +430,12 @@ export function LiveWorkoutScreen({
         ) : (
           <>
             {timer && <RestPermission />}
-            <RestBar timer={timer} onChange={setTimer} lastSet={ready && finished ? summary.setsDone : null} />
+            <RestBar
+              timer={timer}
+              onChange={setTimer}
+              lastSet={ready && finished ? summary.setsDone : null}
+              upNext={timer && next && isRoundRest(draft.exercises, timer.id) ? <UpNext exercise={next.exercise} set={next.set} previous={previous[next.exercise.exercise.id]} /> : null}
+            />
           </>
         )}
       </footer>

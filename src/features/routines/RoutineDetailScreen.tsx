@@ -1,12 +1,14 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { coverClass, coverFor, RoutineCover } from "@/src/components/game";
 import { Avatar, Button, Card, cn, IconButton, LinkButton, PageHeader, Pill } from "@/src/components/ui";
 import type { Who } from "@/src/components/ui/who";
 import { ExerciseNameButton, GROUP_LABEL } from "@/src/features/exercises";
 import { useCopyRoutine } from "@/src/features/routines-share/useCopyRoutine";
 import { restLabel } from "@/src/features/workout/format";
+import { joinedToNext, supersetRestAt } from "@/src/features/workout/superset";
+import { SupersetTag } from "@/src/features/workout/SupersetTag";
 import type { NotesLog } from "@/src/features/workout/types";
 import { closeSheetThen, useLeaveTo } from "@/src/lib/nav/back";
 import { plural } from "@/src/lib/plural";
@@ -107,19 +109,24 @@ export function RoutineDetailScreen({ routine, owner, shareUrl, notesLog, lastUs
         <section aria-label="Ejercicios" className="mt-3 grid grid-cols-1 gap-3">
           <h2 className="sr-only">Ejercicios</h2>
           {exercises.map((e, i) => {
-            const rest = sharedRest(e);
+            const superset = supersetRestAt(exercises, i);
+            const rest = superset ?? sharedRest(e);
             return (
-              <Card key={e.id ?? i}>
-                <div className="flex items-center gap-2">
-                  <h3 className="min-w-0 flex-1 font-title text-[min(1.125rem,7vw)] leading-tight">
-                    <ExerciseNameButton exerciseId={e.exercise.id} name={e.exercise.name} />
-                  </h3>
-                  <ExerciseMenu exerciseId={e.exercise.id} name={e.exercise.name} notes={(isOwner && e.id && notesLog?.[e.id]) || []} />
-                </div>
-                {rest !== null && rest !== "varies" ? <p className="text-ui-sm text-on-tone">{restLabel(rest)}</p> : null}
-                {e.notes ? <p className="mt-1.5 text-ui-sm break-words whitespace-pre-line">{e.notes}</p> : null}
-                <RoutineSetRows exercise={e} canSeeHistory={isOwner} />
-              </Card>
+              <Fragment key={e.id ?? i}>
+                <Card>
+                  <div className="flex items-center gap-2">
+                    <h3 className="min-w-0 flex-1 font-title text-[min(1.125rem,7vw)] leading-tight">
+                      <ExerciseNameButton exerciseId={e.exercise.id} name={e.exercise.name} />
+                    </h3>
+                    <ExerciseMenu exerciseId={e.exercise.id} name={e.exercise.name} notes={(isOwner && e.id && notesLog?.[e.id]) || []} />
+                  </div>
+                  {rest !== null && rest !== "varies" ? <p className="text-ui-sm text-on-tone">{restLabel(rest)}</p> : null}
+                  {e.notes ? <p className="mt-1.5 text-ui-sm break-words whitespace-pre-line">{e.notes}</p> : null}
+                  {/* En una superserie, el descanso de cada serie no se usa. */}
+                  <RoutineSetRows exercise={superset === null ? e : { ...e, sets: e.sets.map((s) => ({ ...s, restSeconds: null })) }} canSeeHistory={isOwner} />
+                </Card>
+                {joinedToNext(exercises, i) ? <SupersetTag /> : null}
+              </Fragment>
             );
           })}
         </section>

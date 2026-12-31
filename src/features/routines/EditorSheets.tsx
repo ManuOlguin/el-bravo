@@ -4,6 +4,7 @@ import { ExerciseInfoBody } from "@/src/features/exercises";
 import { isPendingExerciseId } from "@/src/features/routines-share/match";
 import { setLabels } from "@/src/features/workout/format";
 import { SetSheetBody } from "@/src/features/workout/SetSheetBody";
+import { cardSuperset } from "@/src/features/workout/superset";
 import type { ExerciseDraft, WorkoutAction, WorkoutDraft } from "@/src/features/workout/state";
 import { KIND_OPTIONS, restHeader, restOptions, sharedRest, type EditorAction } from "./editor";
 
@@ -23,8 +24,8 @@ type Props = {
 
 const labelOf = (e: ExerciseDraft, setKey: string) => setLabels(e.sets)[e.sets.findIndex((s) => s.key === setKey)] ?? "";
 
-const titleOf = (e: ExerciseDraft, sheet: EditorSheet) => {
-  if (sheet.type === "rest") return "Descanso entre series";
+const titleOf = (e: ExerciseDraft, sheet: EditorSheet, joined: boolean) => {
+  if (sheet.type === "rest") return joined ? "Descanso de la superserie" : "Descanso entre series";
   if (sheet.type === "note") return `Nota fija · ${e.exercise.name}`;
   if (sheet.type === "set") return `Serie ${labelOf(e, sheet.setKey)} · ${e.exercise.name}`;
   return e.exercise.name;
@@ -32,16 +33,18 @@ const titleOf = (e: ExerciseDraft, sheet: EditorSheet) => {
 
 /** Las hojas del editor. Es siempre la misma `Sheet`: pasar del menú al descanso cambia lo de adentro y no suma otra entrada al historial. */
 export function EditorSheets({ draft, sheet, onSheet, onReplace, onSort, dispatch, undoable }: Props) {
-  const e = draft.exercises.find((x) => x.key === sheet?.key);
+  const index = draft.exercises.findIndex((x) => x.key === sheet?.key);
+  const e = draft.exercises[index] as ExerciseDraft | undefined;
   const open = !!sheet && !!e;
+  const superset = open ? cardSuperset(draft.exercises, index) : null;
   return (
-    <Sheet open={open} onClose={() => onSheet(null)} title={open ? titleOf(e, sheet) : "Ejercicio"}>
-      {open ? <Content {...{ sheet, onSheet, onReplace, onSort, dispatch, undoable, e }} /> : null}
+    <Sheet open={open} onClose={() => onSheet(null)} title={open ? titleOf(e, sheet, superset !== null) : "Ejercicio"}>
+      {open ? <Content {...{ sheet, onSheet, onReplace, onSort, dispatch, undoable, e, superset }} /> : null}
     </Sheet>
   );
 }
 
-function Content({ sheet, onSheet, onReplace, onSort, dispatch, undoable, e }: Omit<Props, "draft"> & { sheet: EditorSheet; e: ExerciseDraft }) {
+function Content({ sheet, onSheet, onReplace, onSort, dispatch, undoable, e, superset }: Omit<Props, "draft"> & { sheet: EditorSheet; e: ExerciseDraft; superset: ReturnType<typeof cardSuperset> }) {
   const close = () => onSheet(null);
   const remove = (action: WorkoutAction, message: string) => {
     undoable(action, message);
@@ -62,7 +65,7 @@ function Content({ sheet, onSheet, onReplace, onSort, dispatch, undoable, e }: O
       </div>
     );
 
-  const rest = sharedRest(e);
+  const rest = superset?.restSeconds ?? sharedRest(e);
   if (sheet.type === "rest")
     return (
       <div className="-mx-3">
@@ -106,7 +109,7 @@ function Content({ sheet, onSheet, onReplace, onSort, dispatch, undoable, e }: O
 
   return (
     <div className="-mx-3">
-      <SheetOption detail={rest === "varies" ? "Varía por serie" : restHeader(rest).replace("Descanso ", "")} onClick={() => onSheet({ type: "rest", key: e.key })}>
+      <SheetOption detail={superset ? superset.text : rest === "varies" ? "Varía por serie" : restHeader(rest).replace("Descanso ", "")} onClick={() => onSheet({ type: "rest", key: e.key })}>
         Descanso
       </SheetOption>
       <SheetOption detail={e.notes.trim() || undefined} onClick={() => onSheet({ type: "note", key: e.key })}>

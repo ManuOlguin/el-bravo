@@ -113,5 +113,13 @@ const fullStep = (s: DropStep) => {
   return amount === null ? "—" : s.reps !== null ? `${amount} reps` : amount;
 };
 
+/** La serie que viene, en un renglón: "60 × 10", "10 reps", "45 s". Lo que no está cargado sale de la vez pasada, como en su fila. */
+export function upNextText(set: DropStep, previous?: DropStep): string {
+  const s = { weightKg: set.weightKg ?? previous?.weightKg ?? null, reps: set.reps ?? previous?.reps ?? null, durationSeconds: set.durationSeconds ?? previous?.durationSeconds ?? null };
+  if (s.weightKg && s.reps !== null) return `${formatKg(s.weightKg)} × ${s.reps}`;
+  const text = fullStep(s);
+  return text === "—" ? "" : text;
+}
+
 /** "62,5 kg × 8", "10 reps", "45 s"; un dropset une sus bajadas con flechas. */
 export const setFullText = (s: PreviousSetLike) => [s, ...(s.drops ?? [])].map(fullStep).join(" → ");

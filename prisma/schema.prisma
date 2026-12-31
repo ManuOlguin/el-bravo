@@ -555,6 +555,10 @@ model RoutineExercise {
   position    Int
   restSeconds Int?
   notes       String? @db.Text
+  /// Los ejercicios seguidos con el mismo número van en superserie (`src/features/workout/superset.ts`).
+  supersetGroup       Int?
+  /// El descanso de la superserie, al cerrar cada ronda: el mismo en todos sus ejercicios. `restSeconds` queda para cuando se separan.
+  supersetRestSeconds Int?
 
   routine  Routine      @relation(fields: [routineId], references: [id], onDelete: Cascade)
   exercise Exercise     @relation(fields: [exerciseId], references: [id], onDelete: Restrict)
@@ -654,6 +658,8 @@ model ActivityExercise {
   notes      String? @db.Text // nota de ese día (las generales están en RoutineExercise.notes)
   /// RoutineExercise.id, sin FK a propósito: `updateRoutine` borra y recrea con el mismo id, y un SET NULL cortaría el historial.
   routineExerciseId String?
+  /// Los seguidos con el mismo número se hicieron en superserie.
+  supersetGroup     Int?
 
   activity Activity      @relation(fields: [activityId], references: [id], onDelete: Cascade)
   exercise Exercise      @relation(fields: [exerciseId], references: [id], onDelete: Restrict)

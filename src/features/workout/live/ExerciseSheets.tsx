@@ -3,6 +3,7 @@ import { useState } from "react";
 import { ActionMenu, Button, ConfirmDanger, Field, Sheet, SheetOption, Textarea, type ActionMenuItem } from "@/src/components/ui";
 import { REST_PRESETS, formatSeconds, restSummary } from "../format";
 import { NotesLogList } from "../NotesLogList";
+import type { cardSuperset } from "../superset";
 import type { ExerciseDraft } from "../state";
 import type { NoteEntry } from "../types";
 
@@ -27,6 +28,7 @@ function NoteForm({ initial, onSave }: { initial: string; onSave(note: string): 
 /** El menú "⋯" de un ejercicio en vivo y las hojas a las que lleva. */
 export function ExerciseSheets({
   exercise,
+  superset,
   notesLog,
   sheet,
   onSheet,
@@ -38,6 +40,8 @@ export function ExerciseSheets({
   className,
 }: {
   exercise: ExerciseDraft;
+  /** Unido a otros, el descanso es el de la superserie. */
+  superset?: ReturnType<typeof cardSuperset>;
   notesLog: NoteEntry[];
   sheet: ExerciseSheet | null;
   onSheet(sheet: ExerciseSheet | null): void;
@@ -52,6 +56,7 @@ export function ExerciseSheets({
   const { name } = exercise.exercise;
   const done = exercise.sets.filter((s) => s.completed).length;
   const close = () => onSheet(null);
+  const rest = superset ? superset.restSeconds : exercise.restSeconds;
 
   const items: ActionMenuItem[] = [
     { id: "note", label: "Nota de hoy", detail: exercise.notes || undefined, onSelect: () => onSheet("note") },
@@ -61,7 +66,7 @@ export function ExerciseSheets({
       detail: notesLog.length === 0 ? "Todavía no hay" : notesLog.length === 1 ? "1 nota" : `${notesLog.length} notas`,
       onSelect: () => onSheet("notes"),
     },
-    { id: "rest", label: "Cambiar el descanso", detail: restSummary(exercise.restSeconds, "live"), onSelect: () => onSheet("rest") },
+    { id: "rest", label: "Cambiar el descanso", detail: superset ? superset.text : restSummary(rest, "live"), onSelect: () => onSheet("rest") },
     ...(onSort ? [{ id: "sort", label: "Ordenar", onSelect: onSort }] : []),
     { id: "replace", label: "Cambiar ejercicio", onSelect: onReplace },
     // Sin series hechas se quita y se puede deshacer; con series hechas, primero se pregunta.
@@ -85,13 +90,13 @@ export function ExerciseSheets({
       <Sheet open={sheet === "notes"} onClose={close} title={`Notas · ${name}`}>
         {sheet === "notes" ? <NotesLogList entries={notesLog} /> : null}
       </Sheet>
-      <Sheet open={sheet === "rest"} onClose={close} title={`Descanso · ${name}`}>
-        <p className="text-ui-sm text-fg-muted">Cuánto descansás entre series de este ejercicio.</p>
+      <Sheet open={sheet === "rest"} onClose={close} title={superset ? "Descanso de la superserie" : `Descanso · ${name}`}>
+        {superset ? null : <p className="text-ui-sm text-fg-muted">Cuánto descansás entre series de este ejercicio.</p>}
         <div className="-mx-2 mt-2 grid gap-1">
           {REST_PRESETS.map((s) => (
             <SheetOption
               key={s}
-              selected={exercise.restSeconds === s}
+              selected={rest === s}
               onClick={() => {
                 onRest(s);
                 close();

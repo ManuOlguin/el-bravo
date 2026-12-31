@@ -10,6 +10,7 @@ import { RoutineSetGrid } from "./RoutineSetGrid";
 /** Un ejercicio del editor de rutinas. */
 export function RoutineExerciseCard({
   exercise: e,
+  supersetRest,
   isNew,
   dispatch,
   onSheet,
@@ -17,6 +18,8 @@ export function RoutineExerciseCard({
   sort,
 }: {
   exercise: ExerciseDraft;
+  /** Si va en superserie, lo que descansa después de él: solo el último descansa. */
+  supersetRest?: number;
   /** Importado y todavía sin crear: no tiene ficha que mostrar. */
   isNew: boolean;
   dispatch: React.Dispatch<EditorAction>;
@@ -33,7 +36,7 @@ export function RoutineExerciseCard({
         <div {...hold} {...sortAnchor} className={cn("min-w-0 flex-1", holdClass)}>
           <h3 className="font-title text-[min(1.125rem,7vw)] leading-tight break-words">{isNew ? name : <ExerciseNameButton exerciseId={e.exercise.id} name={name} />}</h3>
           <p className="text-ui-xs text-on-tone">
-            {restHeader(sharedRest(e))}
+            {restHeader(supersetRest ?? sharedRest(e))}
             {isNew ? " · Nuevo: se crea al guardar" : ""}
           </p>
         </div>

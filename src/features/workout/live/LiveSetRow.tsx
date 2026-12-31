@@ -76,7 +76,7 @@ export function LiveSetRow({
   const lastClass = "ml-1 min-h-12 min-w-0 content-center text-left text-ui-sm leading-tight break-words text-fg-muted";
 
   return (
-    <li>
+    <li data-next={state === "next" || undefined}>
       <SwipeToRemove
         label={`la ${of}`}
         onRemove={onRemove}

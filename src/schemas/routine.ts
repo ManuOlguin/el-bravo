@@ -33,8 +33,15 @@ export const routineSetInputSchema = z.object({
   targetDrops: z.array(routineDropSchema).max(MAX_DROPS, `Máximo ${MAX_DROPS} bajadas`).optional(),
 });
 
+/** Los ejercicios seguidos con el mismo `group` van en superserie. Sin mandarlo, va suelto. */
+export const supersetInputSchema = z.object({
+  group: z.number().int().min(1).max(1000),
+  restSeconds: z.number().int().min(0).max(3600, "Descanso: máximo 1 hora"),
+});
+
 export const routineExerciseInputSchema = z.object({
   id: keptId,
+  superset: supersetInputSchema.nullable().optional(),
   exerciseId: z.string().min(1, "Elegí un ejercicio"),
   restSeconds: optInt(0, 3600, "El descanso no puede ser negativo", "Descanso: máximo 1 hora").default(null),
   notes: z.string().trim().max(500).optional().nullable(),
@@ -90,6 +97,7 @@ export type RoutineForEditor = {
     /** Ids (acá y en las series): los llena el server; los borradores de importar no los tienen. */
     id?: string;
     exercise: ExerciseSummary;
+    superset?: z.infer<typeof supersetInputSchema> | null;
     restSeconds: number | null;
     notes: string | null;
     sets: {

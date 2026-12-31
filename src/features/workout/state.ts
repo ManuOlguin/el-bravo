@@ -11,6 +11,7 @@ import type { ExerciseSummary } from "@/src/features/exercises/types";
 import { activityInputSchema, type ActivityInput } from "@/src/schemas/workout";
 import { routineInputSchema, type RoutineForEditor, type RoutineInput } from "@/src/schemas/routine";
 import type { z } from "zod";
+import { joinNext, normalizeSupersets, ownRest, setSupersetRest, splitAfter, supersetNumbers, type Superset } from "./superset";
 import { addPause, cleanPauses, closePause, mergePauses, openPause, pausedMs, pausesOf, samePauses, type Pause } from "./pause";
 
 export type SetKind = "warmup" | "approach" | "normal" | "drop" | "failure";
@@ -40,6 +41,8 @@ export type ExerciseDraft = {
   /** Ejercicio de la rutina al que corresponde; `null` si se agregó o se reemplazó. */
   routineExerciseId: string | null;
   restSeconds: number | null;
+  /** La superserie de la que es parte (`superset.ts`). Falta en los borradores guardados antes de que existieran. */
+  superset?: Superset | null;
   sets: SetDraft[];
 };
 
@@ -88,11 +91,19 @@ export type WorkoutAction =
   | { type: "addSet"; exerciseKey: string }
   | { type: "removeSet"; exerciseKey: string; setKey: string }
   /** "Deshacer" una quita. `before`: las claves de los que tenía adelante, para volver a su lugar aunque la lista haya cambiado. */
-  | { type: "restoreExercise"; exercise: ExerciseDraft; before: string[] }
+  | { type: "restoreExercise"; exercise: ExerciseDraft; before: string[]; /** Con quiénes estaba en superserie. */ mates?: string[] }
   | { type: "restoreSet"; exerciseKey: string; set: SetDraft; before: string[] }
   | { type: "updateSet"; exerciseKey: string; setKey: string; patch: Partial<Omit<SetDraft, "key">> }
   | { type: "toggleSetDone"; exerciseKey: string; setKey: string; nowMs: number }
   | { [F in keyof FieldValues]: { type: "setField"; field: F; value: FieldValues[F] } }[keyof FieldValues]
+  /** Une el ejercicio con el que le sigue. `restSeconds`: el descanso, si no es el que ya tenían. */
+  | { type: "joinNext"; key: string; restSeconds?: number }
+  /** Lo suelta del que le sigue. `restSeconds`: el de los que quedan unidos abajo. */
+  | { type: "splitAfter"; key: string; restSeconds?: number }
+  | { type: "setSupersetRest"; key: string; seconds: number }
+  /** Al terminar de ordenar: mover va de a un paso, y pasar por el medio de una superserie no la tiene que romper. */
+  | { type: "settleSupersets" }
+  | { type: "restoreSupersets"; supersets: Record<string, Superset | null> }
   | { type: "loadRoutine"; routine: RoutineForEditor; replace?: boolean }
   /** Suma los ejercicios de la rutina a los que ya hay. */
   | { type: "appendRoutine"; routine: RoutineForEditor }
@@ -163,6 +174,18 @@ function mapSet(s: WorkoutDraft, exerciseKey: string, setKey: string, fn: (set: 
   return mapExercise(s, exerciseKey, (e) => ({ ...e, sets: e.sets.map((set, i, all) => (set.key === setKey ? fn(set, i, all) : set)) }));
 }
 
+const mapList = (s: WorkoutDraft, exercises: ExerciseDraft[]): WorkoutDraft => (exercises === s.exercises ? s : { ...s, exercises });
+
+/** Los ejercicios de una rutina, con sus superseries numeradas después de las que ya hay. */
+function exercisesFromRoutine(s: WorkoutDraft, routine: RoutineForEditor, after: ExerciseDraft[]): ExerciseDraft[] {
+  const last = Math.max(0, ...after.map((e) => e.superset?.group ?? 0));
+  const numbers = supersetNumbers(routine.exercises);
+  return routine.exercises.map((r, i) => {
+    const n = numbers[i];
+    return { ...exerciseFromRoutine(r, s.mode), superset: n !== null && r.superset ? { group: last + n, restSeconds: r.superset.restSeconds } : null };
+  });
+}
+
 function exerciseFromRoutine(r: RoutineForEditor["exercises"][number], mode: WorkoutMode): ExerciseDraft {
   return {
     key: genId(),
@@ -203,7 +226,7 @@ export function workoutReducer(s: WorkoutDraft, a: WorkoutAction): WorkoutDraft 
       return added.length ? { ...s, exercises: [...s.exercises, ...added] } : s;
     }
     case "removeExercise":
-      return { ...s, exercises: s.exercises.filter((e) => e.key !== a.key) };
+      return { ...s, exercises: normalizeSupersets(s.exercises.filter((e) => e.key !== a.key)) };
     case "moveExercise": {
       const i = s.exercises.findIndex((e) => e.key === a.key);
       const j = i + a.dir;
@@ -242,8 +265,12 @@ export function workoutReducer(s: WorkoutDraft, a: WorkoutAction): WorkoutDraft 
       });
     case "removeSet":
       return mapExercise(s, a.exerciseKey, (e) => ({ ...e, sets: e.sets.filter((set) => set.key !== a.setKey) }));
-    case "restoreExercise":
-      return { ...s, exercises: putBack(s.exercises, a.exercise, a.before) };
+    case "restoreExercise": {
+      // Los que se habían quedado sin superserie vuelven a la suya, salvo que ya estén en otra.
+      const { superset } = a.exercise;
+      const back = s.exercises.map((e) => (superset && a.mates?.includes(e.key) && !e.superset ? { ...e, superset } : e));
+      return { ...s, exercises: normalizeSupersets(putBack(back, a.exercise, a.before)) };
+    }
     case "restoreSet":
       return mapExercise(s, a.exerciseKey, (e) => ({ ...e, sets: putBack(e.sets, a.set, a.before) }));
     case "updateSet":
@@ -268,6 +295,16 @@ export function workoutReducer(s: WorkoutDraft, a: WorkoutAction): WorkoutDraft 
     }
     case "setField":
       return { ...s, [a.field]: a.value };
+    case "joinNext":
+      return mapList(s, joinNext(s.exercises, s.exercises.findIndex((e) => e.key === a.key), a.restSeconds));
+    case "splitAfter":
+      return mapList(s, splitAfter(s.exercises, s.exercises.findIndex((e) => e.key === a.key), a.restSeconds));
+    case "setSupersetRest":
+      return mapList(s, setSupersetRest(s.exercises, s.exercises.findIndex((e) => e.key === a.key), a.seconds));
+    case "settleSupersets":
+      return mapList(s, normalizeSupersets(s.exercises));
+    case "restoreSupersets":
+      return mapList(s, normalizeSupersets(s.exercises.map((e) => (e.key in a.supersets ? { ...e, superset: a.supersets[e.key] } : e))));
     case "loadRoutine": {
       if (s.exercises.length > 0 && !a.replace) return s;
       return {
@@ -275,7 +312,7 @@ export function workoutReducer(s: WorkoutDraft, a: WorkoutAction): WorkoutDraft 
         mixed: false,
         routineId: a.routine.id,
         routineName: a.routine.name,
-        exercises: a.routine.exercises.map((r) => exerciseFromRoutine(r, s.mode)),
+        exercises: exercisesFromRoutine(s, a.routine, []),
       };
     }
     case "appendRoutine": {
@@ -286,7 +323,7 @@ export function workoutReducer(s: WorkoutDraft, a: WorkoutAction): WorkoutDraft 
         mixed: !first,
         routineId: first ? a.routine.id : s.routineId,
         routineName: first ? a.routine.name : s.routineName,
-        exercises: [...s.exercises, ...a.routine.exercises.map((r) => exerciseFromRoutine(r, s.mode))],
+        exercises: [...s.exercises, ...exercisesFromRoutine(s, a.routine, s.exercises)],
       };
     }
     case "pause": {
@@ -372,7 +409,7 @@ export function draftFromActivity(input: ActivityInput & { id: string }, exercis
     notes: input.notes ?? "",
     publicNote: input.publicNote ?? "",
     startedAtMs: null,
-    exercises: input.exercises.flatMap((e) => {
+    exercises: normalizeSupersets(input.exercises.flatMap((e) => {
       const exercise = exercises.get(e.exerciseId);
       if (!exercise) return [];
       const rests = e.sets.map((s) => s.restSeconds);
@@ -385,6 +422,8 @@ export function draftFromActivity(input: ActivityInput & { id: string }, exercis
           baseNotes: null,
           routineExerciseId: e.routineExerciseId ?? null,
           restSeconds: shared,
+          // El entrenamiento no guarda el descanso de la superserie, y al editarlo tampoco se ve.
+          superset: e.supersetGroup ? { group: e.supersetGroup, restSeconds: ownRest({ ...e, restSeconds: null }) } : null,
           sets: e.sets.map((s) => ({
             key: genId(),
             kind: s.kind,
@@ -399,7 +438,7 @@ export function draftFromActivity(input: ActivityInput & { id: string }, exercis
           })),
         },
       ];
-    }),
+    })),
   };
 }
 
@@ -442,6 +481,7 @@ export function toActivityInput(d: WorkoutDraft, { needsName = false }: { needsN
 
   const exercises = d.exercises
     .map((e) => ({
+      supersetGroup: e.superset?.group ?? null,
       exerciseId: e.exercise.id,
       routineExerciseId: e.routineExerciseId,
       notes: e.notes.trim() || null,
@@ -459,6 +499,8 @@ export function toActivityInput(d: WorkoutDraft, { needsName = false }: { needsN
         })),
     }))
     .filter((e) => e.sets.length > 0);
+  // Se numeran con lo que se manda: quien quedó sin series ya no está.
+  const groups = supersetNumbers(exercises.map((e) => ({ superset: e.supersetGroup === null ? null : { group: e.supersetGroup, restSeconds: 0 } })));
 
   const parsed = activityInputSchema.safeParse({
     clientRequestId: d.clientRequestId,
@@ -472,17 +514,19 @@ export function toActivityInput(d: WorkoutDraft, { needsName = false }: { needsN
     // `?.`: un borrador guardado antes de este cambio no trae el campo.
     ...(d.mode === "live" ? {} : { notes: d.notes.trim() || null, publicNote: d.publicNote?.trim() || null }),
     routineId: d.routineId,
-    exercises,
+    exercises: exercises.map((e, i) => ({ ...e, supersetGroup: groups[i] })),
   });
   if (!parsed.success) throw new WorkoutDraftError(zodToFieldErrors(parsed.error));
   return parsed.data;
 }
 
 export function toRoutineInput(d: WorkoutDraft): RoutineInput {
+  const groups = supersetNumbers(d.exercises);
   const parsed = routineInputSchema.safeParse({
     name: d.routineName,
     notes: d.notes.trim() || null,
-    exercises: d.exercises.map((e) => ({
+    exercises: d.exercises.map((e, i) => ({
+      superset: groups[i] === null ? null : { group: groups[i], restSeconds: e.superset!.restSeconds },
       id: e.routineExerciseId,
       exerciseId: e.exercise.id,
       restSeconds: e.restSeconds,

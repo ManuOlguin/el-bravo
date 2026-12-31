@@ -2,6 +2,7 @@
 import { normalize } from "@/src/features/exercises/search";
 import type { CatalogEntry, CatalogMuscle, ExerciseSummary } from "@/src/features/exercises/types";
 import type { RoutineForEditor } from "@/src/schemas/routine";
+import { normalizeSupersets, ownRest } from "@/src/features/workout/superset";
 import type { ImportDraft, ImportItem, NewExerciseDraft, ParsedRoutine, ParsedSet } from "./types";
 
 export const PENDING_PREFIX = "new:";
@@ -75,7 +76,7 @@ export function matchImport(parsed: ParsedRoutine, catalog: CatalogEntry[], hint
       }
       match = { kind: "new", draft };
     }
-    return { key: `i${i}`, sourceName: e.name, match, restSeconds: e.restSeconds, sets: e.sets };
+    return { key: `i${i}`, sourceName: e.name, match, restSeconds: e.restSeconds, sets: e.sets, ...(e.supersetGroup ? { supersetGroup: e.supersetGroup } : {}) };
   });
   return { name: parsed.name, notes: parsed.notes, items, unparsedLines: parsed.unparsedLines };
 }
@@ -92,16 +93,19 @@ function primaryGroupOf(draft: NewExerciseDraft, muscles: CatalogMuscle[] | unde
  * `primaryGroupKey` del músculo con mayor porcentaje (si no, null).
  */
 export function importDraftToRoutine(d: ImportDraft, muscles?: CatalogMuscle[]): RoutineForEditor {
+  // En el texto, el descanso de la superserie va en su último ejercicio.
+  const restOf = new Map(d.items.map((i) => [i.supersetGroup, ownRest({ restSeconds: i.restSeconds, sets: [] })]));
   return {
     id: "", name: d.name, notes: d.notes,
-    exercises: d.items.map((i) => ({
+    exercises: normalizeSupersets(d.items.map((i) => ({
+      superset: i.supersetGroup ? { group: i.supersetGroup, restSeconds: restOf.get(i.supersetGroup)! } : null,
       exercise: i.match.kind === "found"
         ? i.match.exercise
         : { id: `${PENDING_PREFIX}${i.match.draft.tempId}`, name: i.match.draft.name, nameEn: i.match.draft.nameEn, measureType: i.match.draft.measureType,
             equipment: i.match.draft.equipment, tracksWeight: i.match.draft.tracksWeight, primaryGroupKey: primaryGroupOf(i.match.draft, muscles), mediaUrl: null },
       restSeconds: i.restSeconds, notes: null,
       sets: i.sets.map((s) => ({ kind: s.kind, targetReps: s.reps, targetWeightKg: s.weightKg, targetDurationSeconds: s.durationSeconds, restSeconds: null, ...(s.drops?.length ? { targetDrops: s.drops } : {}) })),
-    })),
+    }))),
   };
 }
 
